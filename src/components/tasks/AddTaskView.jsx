@@ -20,6 +20,7 @@ import { useTask } from '../../context/TaskContext';
 import { calculatePriorityScore } from '../../dsa/priorityCalculator';
 import Card from '../common/Card';
 import Button from '../common/Button';
+import { FieldError, getInputClasses } from '../common/FormControls';
 
 const AddTaskView = () => {
   const { addTask, setActiveTab, tasks } = useTask();
@@ -221,18 +222,12 @@ const AddTaskView = () => {
                 setFormData({ ...formData, title: e.target.value });
                 if (errors.title) setErrors({ ...errors, title: null });
               }}
-              className={`w-full bg-cream-50 dark:bg-charcoal-800 border rounded-2xl px-4 py-3 text-xs sm:text-sm text-charcoal-950 dark:text-cream-50 placeholder-charcoal-400 focus:outline-none focus:ring-2 font-medium ${
-                errors.title
-                  ? 'border-rose-500 focus:ring-rose-500/50'
-                  : 'border-cream-300 dark:border-charcoal-700 focus:ring-coral-500/50 focus:border-coral-500'
-              }`}
+              className={getInputClasses({
+                hasError: Boolean(errors.title),
+                className: 'dark:bg-charcoal-800 rounded-2xl px-4 py-3 text-xs sm:text-sm font-medium',
+              })}
             />
-            {errors.title && (
-              <p className="mt-1.5 text-xs text-rose-500 flex items-center gap-1 font-bold">
-                <AlertCircle className="w-3.5 h-3.5" />
-                {errors.title}
-              </p>
-            )}
+            <FieldError message={errors.title} />
           </div>
 
           {/* 2. Description */}
@@ -245,7 +240,9 @@ const AddTaskView = () => {
               placeholder="Add key requirements, instructions from professor, or test cases to cover..."
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="w-full bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 rounded-2xl px-4 py-3 text-xs sm:text-sm text-charcoal-950 dark:text-cream-50 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-coral-500/50 font-medium"
+              className={getInputClasses({
+                className: 'dark:bg-charcoal-800 rounded-2xl px-4 py-3 text-xs sm:text-sm font-medium',
+              })}
             />
           </div>
 
@@ -322,18 +319,12 @@ const AddTaskView = () => {
                 setFormData({ ...formData, deadline: e.target.value });
                 if (errors.deadline) setErrors({ ...errors, deadline: null });
               }}
-              className={`w-full bg-cream-50 dark:bg-charcoal-800 border rounded-2xl px-4 py-3 text-xs sm:text-sm text-charcoal-950 dark:text-cream-50 focus:outline-none focus:ring-2 font-medium ${
-                errors.deadline
-                  ? 'border-rose-500 focus:ring-rose-500/50'
-                  : 'border-cream-300 dark:border-charcoal-700 focus:ring-coral-500/50'
-              }`}
+              className={getInputClasses({
+                hasError: Boolean(errors.deadline),
+                className: 'dark:bg-charcoal-800 rounded-2xl px-4 py-3 text-xs sm:text-sm font-medium',
+              })}
             />
-            {errors.deadline && (
-              <p className="mt-1.5 text-xs text-rose-500 flex items-center gap-1 font-bold">
-                <AlertCircle className="w-3.5 h-3.5" />
-                {errors.deadline}
-              </p>
-            )}
+            <FieldError message={errors.deadline} />
           </div>
 
           {/* 5. Importance Level */}
@@ -384,11 +375,10 @@ const AddTaskView = () => {
                     setFormData({ ...formData, duration: parseFloat(e.target.value) || '' });
                     if (errors.duration) setErrors({ ...errors, duration: null });
                   }}
-                  className={`w-full bg-cream-50 dark:bg-charcoal-800 border rounded-2xl px-4 py-3 text-sm font-mono font-bold text-charcoal-950 dark:text-cream-50 focus:outline-none focus:ring-2 ${
-                    errors.duration
-                      ? 'border-rose-500 focus:ring-rose-500/50'
-                      : 'border-cream-300 dark:border-charcoal-700 focus:ring-coral-500/50'
-                  }`}
+                  className={getInputClasses({
+                    hasError: Boolean(errors.duration),
+                    className: 'dark:bg-charcoal-800 rounded-2xl px-4 py-3 pr-10 text-sm font-mono font-bold',
+                  })}
                 />
                 <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-charcoal-400">
                   hrs
@@ -403,7 +393,7 @@ const AddTaskView = () => {
                     key={preset}
                     type="button"
                     onClick={() => setFormData({ ...formData, duration: preset })}
-                    className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold border transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold border transition-all duration-150 cursor-pointer ${
                       formData.duration === preset
                         ? 'bg-coral-500 border-coral-500 text-white shadow-sm'
                         : 'bg-cream-100 dark:bg-charcoal-800 border-cream-300 dark:border-charcoal-700 text-charcoal-600 dark:text-charcoal-400 hover:border-coral-400'
@@ -414,12 +404,7 @@ const AddTaskView = () => {
                 ))}
               </div>
             </div>
-            {errors.duration && (
-              <p className="mt-1.5 text-xs text-rose-500 flex items-center gap-1 font-bold">
-                <AlertCircle className="w-3.5 h-3.5" />
-                {errors.duration}
-              </p>
-            )}
+            <FieldError message={errors.duration} />
           </div>
 
           {/* Form Action Buttons */}
@@ -446,10 +431,11 @@ const AddTaskView = () => {
                 type="submit"
                 variant="primary"
                 size="md"
-                disabled={isSubmitting}
+                loading={isSubmitting}
+                loadingText="Scheduling..."
                 className="shadow-coral-glow"
               >
-                {isSubmitting ? 'Scheduling in Cloud...' : 'Schedule Task'}
+                Schedule Task
               </Button>
             </div>
           </div>

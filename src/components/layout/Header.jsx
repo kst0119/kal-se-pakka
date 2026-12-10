@@ -6,6 +6,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { getTodayFormatted } from '../../utils/dateUtils';
 import Button from '../common/Button';
 import NotificationDropdown from '../common/NotificationDropdown';
+import { getInputClasses } from '../common/FormControls';
 
 const Header = ({ setIsMobileOpen }) => {
   const { activeTab, setActiveTab, searchQuery, setSearchQuery, stats } = useTask();
@@ -80,10 +81,11 @@ const Header = ({ setIsMobileOpen }) => {
 
           {/* Search box */}
           <div className="relative flex-1 sm:w-48 lg:w-56">
-            <Search className="w-4 h-4 text-charcoal-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-charcoal-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Search tasks..."
+              aria-label="Search tasks"
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -91,7 +93,9 @@ const Header = ({ setIsMobileOpen }) => {
                   setActiveTab('tasks');
                 }
               }}
-              className="w-full bg-white dark:bg-charcoal-850 border border-cream-300 dark:border-charcoal-750 rounded-xl pl-9 pr-3 py-2 text-xs text-charcoal-950 dark:text-cream-50 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-coral-500/50 focus:border-coral-500 transition-all font-medium shadow-sm"
+              className={getInputClasses({
+                className: 'bg-white dark:bg-charcoal-850 pl-9 pr-3 py-2 text-xs font-medium shadow-sm',
+              })}
             />
           </div>
 
@@ -100,12 +104,17 @@ const Header = ({ setIsMobileOpen }) => {
 
           {/* Theme Toggle Button */}
           <button
+            type="button"
             onClick={toggleTheme}
-            className="p-2 rounded-xl border border-cream-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-850 text-charcoal-700 dark:text-cream-100 hover:border-coral-500 transition-all cursor-pointer shadow-sm"
+            className="group p-2 rounded-xl border border-cream-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-850 text-charcoal-700 dark:text-cream-100 hover:border-coral-500 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer shadow-sm"
             title={isDark ? 'Switch to Warm Cream Light Theme' : 'Switch to Dark Charcoal Theme'}
-            aria-label="Toggle theme"
+            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
           >
-            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-charcoal-700" />}
+            {isDark ? (
+              <Sun className="w-4 h-4 text-amber-400 transition-transform duration-200 group-hover:rotate-45" />
+            ) : (
+              <Moon className="w-4 h-4 text-charcoal-700 transition-transform duration-200 group-hover:-rotate-12" />
+            )}
           </button>
 
           {/* Quick Add Task button */}
@@ -130,9 +139,10 @@ const Header = ({ setIsMobileOpen }) => {
               {initials}
             </div>
             <button
+              type="button"
               onClick={logout}
               title="Sign out of Kal Se Pakka"
-              className="p-1.5 text-charcoal-400 hover:text-rose-500 hover:bg-cream-200 dark:hover:bg-charcoal-800 rounded-lg transition-colors cursor-pointer"
+              className="p-1.5 text-charcoal-400 hover:text-rose-500 hover:bg-cream-200 dark:hover:bg-charcoal-800 rounded-lg transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer"
               aria-label="Sign out"
             >
               <LogOut className="w-4 h-4" />

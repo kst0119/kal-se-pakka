@@ -21,6 +21,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import Button from '../common/Button';
+import { getInputClasses } from '../common/FormControls';
 
 const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
   const [mode, setMode] = useState(initialMode); // 'login' | 'signup' | 'forgot'
@@ -367,18 +368,24 @@ const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
               {/* Full Name (Sign Up only) */}
               {mode === 'signup' && (
                 <div>
-                  <label className="block text-xs font-bold text-charcoal-700 dark:text-cream-200 mb-1.5">
+                  <label
+                    htmlFor="auth-full-name"
+                    className="block text-xs font-bold text-charcoal-700 dark:text-cream-200 mb-1.5"
+                  >
                     Full Name <span className="text-coral-500">*</span>
                   </label>
                   <div className="relative">
-                    <User className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <User className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
+                      id="auth-full-name"
                       type="text"
                       placeholder="e.g. Aryan Sharma"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       required
-                      className="w-full bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 rounded-xl pl-10 pr-4 py-2.5 text-xs text-charcoal-950 dark:text-cream-50 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-coral-500/50 focus:border-coral-500 transition-all font-medium"
+                      className={getInputClasses({
+                        className: 'dark:bg-charcoal-800 pl-10 pr-4 py-2.5 text-xs font-medium',
+                      })}
                     />
                   </div>
                 </div>
@@ -386,19 +393,25 @@ const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
 
               {/* Email Input */}
               <div>
-                <label className="block text-xs font-bold text-charcoal-700 dark:text-cream-200 mb-1.5">
+                <label
+                  htmlFor="auth-email"
+                  className="block text-xs font-bold text-charcoal-700 dark:text-cream-200 mb-1.5"
+                >
                   Email Address <span className="text-coral-500">*</span>
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Mail className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
+                    id="auth-email"
                     type="email"
                     placeholder="student@college.edu"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     autoComplete="email"
-                    className="w-full bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 rounded-xl pl-10 pr-4 py-2.5 text-xs text-charcoal-950 dark:text-cream-50 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-coral-500/50 focus:border-coral-500 transition-all font-medium"
+                    className={getInputClasses({
+                      className: 'dark:bg-charcoal-800 pl-10 pr-4 py-2.5 text-xs font-medium',
+                    })}
                   />
                 </div>
               </div>
@@ -407,34 +420,41 @@ const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
               {mode !== 'forgot' && (
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-bold text-charcoal-700 dark:text-cream-200">
+                    <label
+                      htmlFor="auth-password"
+                      className="block text-xs font-bold text-charcoal-700 dark:text-cream-200"
+                    >
                       Password <span className="text-coral-500">*</span>
                     </label>
                     {mode === 'login' && (
                       <button
                         type="button"
                         onClick={() => switchMode('forgot')}
-                        className="text-[11px] text-coral-600 dark:text-coral-400 hover:underline font-bold transition-colors cursor-pointer"
+                        className="link-underline text-[11px] text-coral-600 dark:text-coral-400 font-bold transition-colors cursor-pointer"
                       >
                         Forgot password?
                       </button>
                     )}
                   </div>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Lock className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
+                      id="auth-password"
                       type={showPassword ? 'text' : 'password'}
                       placeholder={mode === 'signup' ? 'Min 6 characters' : 'Enter your password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       required
                       autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                      className="w-full bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 rounded-xl pl-10 pr-10 py-2.5 text-xs text-charcoal-950 dark:text-cream-50 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-coral-500/50 focus:border-coral-500 transition-all font-medium"
+                      className={getInputClasses({
+                        className: 'dark:bg-charcoal-800 pl-10 pr-10 py-2.5 text-xs font-medium',
+                      })}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-charcoal-400 hover:text-charcoal-600 dark:hover:text-cream-200 transition-colors cursor-pointer"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-charcoal-400 hover:text-charcoal-700 dark:hover:text-cream-200 transition-colors cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -445,24 +465,31 @@ const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
               {/* Confirm Password (Signup only) */}
               {mode === 'signup' && (
                 <div>
-                  <label className="block text-xs font-bold text-charcoal-700 dark:text-cream-200 mb-1.5">
+                  <label
+                    htmlFor="auth-confirm-password"
+                    className="block text-xs font-bold text-charcoal-700 dark:text-cream-200 mb-1.5"
+                  >
                     Confirm Password <span className="text-coral-500">*</span>
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Lock className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
+                      id="auth-confirm-password"
                       type={showConfirmPassword ? 'text' : 'password'}
                       placeholder="Re-enter password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       required
                       autoComplete="new-password"
-                      className="w-full bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 rounded-xl pl-10 pr-10 py-2.5 text-xs text-charcoal-950 dark:text-cream-50 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-coral-500/50 focus:border-coral-500 transition-all font-medium"
+                      className={getInputClasses({
+                        className: 'dark:bg-charcoal-800 pl-10 pr-10 py-2.5 text-xs font-medium',
+                      })}
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-charcoal-400 hover:text-charcoal-600 dark:hover:text-cream-200 transition-colors cursor-pointer"
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-charcoal-400 hover:text-charcoal-700 dark:hover:text-cream-200 transition-colors cursor-pointer"
                     >
                       {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -472,35 +499,28 @@ const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
 
               {/* Submit Button */}
               <div className="pt-2">
-                <button
+                <Button
                   type="submit"
-                  disabled={isLoading}
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-coral-500 hover:bg-coral-600 text-white font-black text-xs shadow-coral-glow transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-[0.98]"
+                  variant="primary"
+                  size="md"
+                  loading={isLoading}
+                  loadingText={
+                    mode === 'login'
+                      ? 'Signing in...'
+                      : mode === 'signup'
+                      ? 'Creating account...'
+                      : 'Sending reset link...'
+                  }
+                  icon={ArrowRight}
+                  iconPosition="right"
+                  className="w-full"
                 >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>
-                        {mode === 'login'
-                          ? 'Signing in...'
-                          : mode === 'signup'
-                          ? 'Creating account...'
-                          : 'Sending reset link...'}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span>
-                        {mode === 'login'
-                          ? 'Sign In with Supabase'
-                          : mode === 'signup'
-                          ? 'Create Account'
-                          : 'Send Password Reset Link'}
-                      </span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
+                  {mode === 'login'
+                    ? 'Sign In with Supabase'
+                    : mode === 'signup'
+                    ? 'Create Account'
+                    : 'Send Password Reset Link'}
+                </Button>
               </div>
 
               {/* Divider */}
@@ -528,8 +548,9 @@ const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
                 <p className="text-xs text-charcoal-600 dark:text-charcoal-400">
                   Don't have an account yet?{' '}
                   <button
+                    type="button"
                     onClick={() => switchMode('signup')}
-                    className="text-coral-500 hover:underline font-extrabold transition-colors cursor-pointer"
+                    className="link-underline text-coral-500 font-extrabold transition-colors cursor-pointer"
                   >
                     Sign up now
                   </button>
@@ -540,8 +561,9 @@ const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
                 <p className="text-xs text-charcoal-600 dark:text-charcoal-400">
                   Already registered?{' '}
                   <button
+                    type="button"
                     onClick={() => switchMode('login')}
-                    className="text-coral-500 hover:underline font-extrabold transition-colors cursor-pointer"
+                    className="link-underline text-coral-500 font-extrabold transition-colors cursor-pointer"
                   >
                     Sign in here
                   </button>
@@ -550,8 +572,9 @@ const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
 
               {mode === 'forgot' && (
                 <button
+                  type="button"
                   onClick={() => switchMode('login')}
-                  className="inline-flex items-center gap-1.5 text-xs text-charcoal-600 dark:text-charcoal-300 hover:text-coral-500 font-bold transition-colors cursor-pointer"
+                  className="link-underline inline-flex items-center gap-1.5 text-xs text-charcoal-600 dark:text-charcoal-300 hover:text-coral-500 font-bold transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>Back to Sign In</span>

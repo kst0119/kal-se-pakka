@@ -140,19 +140,19 @@ const LandingPage = ({ onOpenAuth }) => {
           >
             <a
               href="#features"
-              className="hover:text-coral-500 dark:hover:text-coral-400 transition-colors"
+              className="link-underline hover:text-coral-500 dark:hover:text-coral-400 transition-colors"
             >
               Benefits
             </a>
             <a
               href="#how-it-works"
-              className="hover:text-coral-500 dark:hover:text-coral-400 transition-colors"
+              className="link-underline hover:text-coral-500 dark:hover:text-coral-400 transition-colors"
             >
               How It Works
             </a>
             <a
               href="#excuses"
-              className="hover:text-coral-500 dark:hover:text-coral-400 transition-colors"
+              className="link-underline hover:text-coral-500 dark:hover:text-coral-400 transition-colors"
             >
               Wall of Excuses
             </a>
@@ -739,17 +739,17 @@ const LandingPage = ({ onOpenAuth }) => {
             </div>
             <ul className="space-y-2 font-semibold">
               <li>
-                <a href="#features" className="hover:text-coral-500 transition-colors">
+                <a href="#features" className="link-underline hover:text-coral-500 transition-colors">
                   Benefits
                 </a>
               </li>
               <li>
-                <a href="#how-it-works" className="hover:text-coral-500 transition-colors">
+                <a href="#how-it-works" className="link-underline hover:text-coral-500 transition-colors">
                   How It Works
                 </a>
               </li>
               <li>
-                <a href="#excuses" className="hover:text-coral-500 transition-colors">
+                <a href="#excuses" className="link-underline hover:text-coral-500 transition-colors">
                   Wall of Excuses
                 </a>
               </li>
@@ -765,7 +765,7 @@ const LandingPage = ({ onOpenAuth }) => {
                 <button
                   type="button"
                   onClick={() => onOpenAuth('signup')}
-                  className="hover:text-coral-500 transition-colors cursor-pointer"
+                  className="link-underline hover:text-coral-500 transition-colors cursor-pointer"
                 >
                   Create Free Account
                 </button>
@@ -774,7 +774,7 @@ const LandingPage = ({ onOpenAuth }) => {
                 <button
                   type="button"
                   onClick={() => onOpenAuth('login')}
-                  className="hover:text-coral-500 transition-colors cursor-pointer"
+                  className="link-underline hover:text-coral-500 transition-colors cursor-pointer"
                 >
                   Sign In
                 </button>
@@ -783,7 +783,7 @@ const LandingPage = ({ onOpenAuth }) => {
                 <button
                   type="button"
                   onClick={() => loginAsGuest('College Scholar')}
-                  className="hover:text-coral-500 transition-colors cursor-pointer"
+                  className="link-underline hover:text-coral-500 transition-colors cursor-pointer"
                 >
                   Try Instant Demo
                 </button>

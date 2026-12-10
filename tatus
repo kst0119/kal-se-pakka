@@ -1,0 +1,49 @@
+warning: in the working copy of 'dist/index.html', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'index.html', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/App.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/auth/AuthView.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/common/Badge.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/common/Button.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/common/Card.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/common/EditTaskModal.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/common/NotificationDropdown.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/common/PostponeModal.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/common/Toast.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/dashboard/DashboardView.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/dashboard/NextRecommendedTask.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/dashboard/TodayOverview.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/history/TaskHistoryView.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/landing/LandingPage.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/layout/Header.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/layout/Sidebar.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/productivity/ProductivityView.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/tasks/AddTaskView.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/tasks/MyTasksView.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/tasks/TaskCard.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/tasks/TaskTable.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/index.css', LF will be replaced by CRLF the next time Git touches it
+ dist/index.html                                  |   6 [32m+[m[31m-[m
+ index.html                                       |   2 [32m+[m[31m-[m
+ src/App.jsx                                      |   8 [32m+[m[31m-[m
+ src/components/auth/AuthView.jsx                 | 113 [32m++++[m[31m---[m
+ src/components/common/Badge.jsx                  |  10 [32m+[m[31m-[m
+ src/components/common/Button.jsx                 |  58 [32m+++[m[31m-[m
+ src/components/common/Card.jsx                   |  19 [32m+[m[31m-[m
+ src/components/common/EditTaskModal.jsx          | 387 [32m++++++++++[m[31m-------------[m
+ src/components/common/NotificationDropdown.jsx   |  67 [32m++[m[31m--[m
+ src/components/common/PostponeModal.jsx          | 187 [32m+++++[m[31m------[m
+ src/components/common/Toast.jsx                  |  88 [32m+++++[m[31m-[m
+ src/components/dashboard/DashboardView.jsx       |   2 [32m+[m[31m-[m
+ src/components/dashboard/NextRecommendedTask.jsx |   6 [32m+[m[31m-[m
+ src/components/dashboard/TodayOverview.jsx       |   7 [32m+[m[31m-[m
+ src/components/history/TaskHistoryView.jsx       |  34 [32m+[m[31m-[m
+ src/components/landing/LandingPage.jsx           |  18 [32m+[m[31m-[m
+ src/components/layout/Header.jsx                 |  22 [32m+[m[31m-[m
+ src/components/layout/Sidebar.jsx                |  20 [32m+[m[31m-[m
+ src/components/productivity/ProductivityView.jsx |  18 [32m+[m[31m-[m
+ src/components/tasks/AddTaskView.jsx             |  60 [32m++[m[31m--[m
+ src/components/tasks/MyTasksView.jsx             |  31 [32m+[m[31m-[m
+ src/components/tasks/TaskCard.jsx                |  22 [32m+[m[31m-[m
+ src/components/tasks/TaskTable.jsx               |  16 [32m+[m[31m-[m
+ src/index.css                                    | 170 [32m++++++++[m[31m--[m
+ 24 files changed, 800 insertions(+), 571 deletions(-)

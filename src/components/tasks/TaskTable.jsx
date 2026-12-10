@@ -39,8 +39,10 @@ const TaskTable = ({ tasks }) => {
                 <td className="py-3.5 px-4 max-w-xs">
                   <div className="flex items-start gap-2.5">
                     <button
+                      type="button"
                       onClick={() => toggleTaskStatus(task.id)}
-                      className="mt-0.5 text-charcoal-400 hover:text-coral-500 transition-colors shrink-0 cursor-pointer"
+                      aria-label={isCompleted ? `Mark ${task.title} pending` : `Mark ${task.title} completed`}
+                      className="mt-0.5 text-charcoal-400 hover:text-coral-500 transition-colors duration-150 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 rounded cursor-pointer"
                     >
                       {isCompleted ? (
                         <CheckCircle2 className="w-4 h-4 text-lime-500" />
@@ -111,8 +113,10 @@ const TaskTable = ({ tasks }) => {
                 <td className="py-3.5 px-4 text-right whitespace-nowrap">
                   <div className="flex items-center justify-end gap-1">
                     <button
+                      type="button"
                       onClick={() => setEditModalTask(task)}
-                      className="p-1.5 rounded-lg text-charcoal-400 hover:text-charcoal-900 dark:hover:text-white hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors cursor-pointer"
+                      aria-label={`Edit ${task.title}`}
+                      className="p-1.5 rounded-lg text-charcoal-400 hover:text-charcoal-900 dark:hover:text-white hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer"
                       title="Edit"
                     >
                       <Edit3 className="w-4 h-4" />
@@ -120,8 +124,10 @@ const TaskTable = ({ tasks }) => {
 
                     {!isCompleted && (
                       <button
+                        type="button"
                         onClick={() => setPostponeModalTask(task)}
-                        className="p-1.5 rounded-lg text-charcoal-400 hover:text-amber-500 hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors cursor-pointer"
+                        aria-label={`Postpone ${task.title}`}
+                        className="p-1.5 rounded-lg text-charcoal-400 hover:text-amber-500 hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer"
                         title="Postpone"
                       >
                         <Hourglass className="w-4 h-4" />
@@ -129,8 +135,10 @@ const TaskTable = ({ tasks }) => {
                     )}
 
                     <button
+                      type="button"
                       onClick={() => deleteTask(task.id)}
-                      className="p-1.5 rounded-lg text-charcoal-400 hover:text-rose-500 hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors cursor-pointer"
+                      aria-label={`Delete ${task.title}`}
+                      className="p-1.5 rounded-lg text-charcoal-400 hover:text-rose-500 hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer"
                       title="Delete"
                     >
                       <Trash2 className="w-4 h-4" />

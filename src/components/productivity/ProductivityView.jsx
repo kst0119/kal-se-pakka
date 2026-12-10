@@ -109,10 +109,10 @@ const ProductivityView = () => {
   const procLevel = getProcrastinationLevel(procrastinationScore);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-in">
       {/* 1. Contextual Humour & Motivation Banner */}
       {humorMessage && (
-        <div className="relative overflow-hidden rounded-2xl bg-cream-100/90 dark:bg-charcoal-850 border border-coral-500/30 p-5 shadow-card transition-all">
+        <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-charcoal-850 border border-coral-500/30 p-5 shadow-card-light dark:shadow-card-dark transition-all">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
               <div className="p-2.5 rounded-xl bg-coral-500/15 text-coral-500 border border-coral-500/25 shrink-0 mt-0.5">
@@ -149,7 +149,7 @@ const ProductivityView = () => {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
         {/* Total Tasks */}
         <Card className="p-4 border-l-4 border-l-charcoal-400 dark:border-l-charcoal-600">
-          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-350 text-[11px] font-bold uppercase tracking-wider">
+          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-400 text-[11px] font-bold uppercase tracking-wider">
             <span>Total Tasks</span>
             <Layers className="w-4 h-4 text-charcoal-600 dark:text-charcoal-300" />
           </div>
@@ -163,7 +163,7 @@ const ProductivityView = () => {
 
         {/* Completed Tasks */}
         <Card className="p-4 border-l-4 border-l-lime-500">
-          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-350 text-[11px] font-bold uppercase tracking-wider">
+          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-400 text-[11px] font-bold uppercase tracking-wider">
             <span>Completed</span>
             <CheckCircle2 className="w-4 h-4 text-lime-500" />
           </div>
@@ -177,7 +177,7 @@ const ProductivityView = () => {
 
         {/* Pending Tasks */}
         <Card className="p-4 border-l-4 border-l-coral-500">
-          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-350 text-[11px] font-bold uppercase tracking-wider">
+          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-400 text-[11px] font-bold uppercase tracking-wider">
             <span>Pending</span>
             <Clock className="w-4 h-4 text-coral-500" />
           </div>
@@ -191,7 +191,7 @@ const ProductivityView = () => {
 
         {/* Overdue Tasks */}
         <Card className="p-4 border-l-4 border-l-rose-500">
-          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-350 text-[11px] font-bold uppercase tracking-wider">
+          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-400 text-[11px] font-bold uppercase tracking-wider">
             <span>Overdue</span>
             <AlertTriangle className="w-4 h-4 text-rose-500" />
           </div>
@@ -205,7 +205,7 @@ const ProductivityView = () => {
 
         {/* Postponed Tasks */}
         <Card className="p-4 border-l-4 border-l-amber-500">
-          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-350 text-[11px] font-bold uppercase tracking-wider">
+          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-400 text-[11px] font-bold uppercase tracking-wider">
             <span>Postponed</span>
             <Hourglass className="w-4 h-4 text-amber-500" />
           </div>
@@ -219,7 +219,7 @@ const ProductivityView = () => {
 
         {/* Procrastination Score */}
         <Card className="p-4 border-l-4 border-l-coral-500">
-          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-350 text-[11px] font-bold uppercase tracking-wider">
+          <div className="flex items-center justify-between text-charcoal-500 dark:text-charcoal-400 text-[11px] font-bold uppercase tracking-wider">
             <span>Procrastination</span>
             <Zap className="w-4 h-4 text-coral-500" />
           </div>
@@ -235,7 +235,7 @@ const ProductivityView = () => {
 
       {/* 3. Next Recommended Task Highlight from Max Heap */}
       {recommendedTask && (
-        <div className="p-5 rounded-2xl bg-cream-100/90 dark:bg-charcoal-850 border-l-4 border-l-coral-500 border border-cream-300 dark:border-charcoal-750 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-card">
+        <div className="p-5 rounded-2xl bg-white dark:bg-charcoal-850 border-l-4 border-l-coral-500 border border-cream-300/80 dark:border-charcoal-750 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-card-light dark:shadow-card-dark">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-lime-500/15 text-lime-700 dark:text-lime-300 border border-lime-500/30">

@@ -16,6 +16,7 @@ import { CATEGORIES } from '../../constants/initialTasks';
 import TaskCard from './TaskCard';
 import TaskTable from './TaskTable';
 import Button from '../common/Button';
+import { getInputClasses } from '../common/FormControls';
 import { isOverdue } from '../../utils/dateUtils';
 
 const MyTasksView = () => {
@@ -109,18 +110,22 @@ const MyTasksView = () => {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           {/* Search box */}
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Search by title, description, or keyword..."
+              aria-label="Search tasks by keyword"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 rounded-2xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-charcoal-950 dark:text-cream-50 placeholder-charcoal-400 focus:outline-none focus:ring-2 focus:ring-coral-500/50 font-medium"
+              className={getInputClasses({
+                className: 'dark:bg-charcoal-800 rounded-2xl pl-10 pr-14 py-2.5 text-xs sm:text-sm font-medium',
+              })}
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-charcoal-400 hover:text-coral-500 cursor-pointer"
+                className="link-underline absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-charcoal-500 hover:text-coral-500 cursor-pointer"
               >
                 Clear
               </button>
@@ -131,9 +136,12 @@ const MyTasksView = () => {
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Status Dropdown */}
             <select
+              aria-label="Filter by status"
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 rounded-xl px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200 focus:outline-none focus:ring-2 focus:ring-coral-500/50 cursor-pointer"
+              className={getInputClasses({
+                className: 'w-auto dark:bg-charcoal-800 px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200 cursor-pointer',
+              })}
             >
               <option value="All">All Statuses</option>
               <option value="Pending">Pending</option>
@@ -145,9 +153,12 @@ const MyTasksView = () => {
 
             {/* Importance Dropdown */}
             <select
+              aria-label="Filter by importance"
               value={selectedImportance}
               onChange={(e) => setSelectedImportance(e.target.value)}
-              className="bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 rounded-xl px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200 focus:outline-none focus:ring-2 focus:ring-coral-500/50 cursor-pointer"
+              className={getInputClasses({
+                className: 'w-auto dark:bg-charcoal-800 px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200 cursor-pointer',
+              })}
             >
               <option value="All">All Importance</option>
               <option value="High">High Priority</option>
@@ -156,9 +167,10 @@ const MyTasksView = () => {
             </select>
 
             {/* Sort Dropdown */}
-            <div className="flex items-center gap-1.5 bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 rounded-xl px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200">
-              <ArrowUpDown className="w-3.5 h-3.5 text-coral-500" />
+            <div className="flex items-center gap-1.5 bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 hover:border-cream-400 dark:hover:border-charcoal-600 focus-within:ring-2 focus-within:ring-coral-500/40 focus-within:border-coral-500 rounded-xl px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200 transition-all duration-200">
+              <ArrowUpDown className="w-3.5 h-3.5 text-coral-500 shrink-0" />
               <select
+                aria-label="Sort tasks"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
                 className="bg-transparent focus:outline-none cursor-pointer text-charcoal-800 dark:text-cream-200"
@@ -224,11 +236,12 @@ const MyTasksView = () => {
 
           {hasActiveFilters && (
             <button
+              type="button"
               onClick={resetFilters}
-              className="text-xs text-coral-600 dark:text-coral-400 hover:underline font-extrabold whitespace-nowrap flex items-center gap-1 transition-colors cursor-pointer"
+              className="link-underline text-xs text-coral-600 dark:text-coral-400 font-extrabold whitespace-nowrap gap-1 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
-              Reset Filters
+              <span>Reset Filters</span>
             </button>
           )}
         </div>

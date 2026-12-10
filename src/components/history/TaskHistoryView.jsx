@@ -16,6 +16,7 @@ import Card from '../common/Card';
 import { CategoryBadge, ImportanceBadge } from '../common/Badge';
 import { formatDate } from '../../utils/dateUtils';
 import Button from '../common/Button';
+import { getInputClasses } from '../common/FormControls';
 
 const TaskHistoryView = () => {
   const { history, restoreTask } = useTask();
@@ -42,9 +43,9 @@ const TaskHistoryView = () => {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-in">
       {/* Header Banner */}
-      <div className="rounded-2xl bg-cream-100/90 dark:bg-charcoal-850 border border-cream-300 dark:border-charcoal-750 p-6 shadow-card">
+      <div className="rounded-3xl bg-white dark:bg-charcoal-850 border border-cream-300/80 dark:border-charcoal-750 p-6 shadow-card-light dark:shadow-card-dark">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-coral-500/10 border border-coral-500/20 text-coral-600 dark:text-coral-400 text-xs font-bold mb-2">
@@ -54,7 +55,7 @@ const TaskHistoryView = () => {
             <h2 className="text-xl sm:text-2xl font-black text-charcoal-900 dark:text-cream-100 tracking-tight">
               Task History & Procrastination Log
             </h2>
-            <p className="text-xs sm:text-sm text-charcoal-600 dark:text-charcoal-350 mt-1 max-w-2xl font-medium">
+            <p className="text-xs sm:text-sm text-charcoal-600 dark:text-charcoal-300 mt-1 max-w-2xl font-medium">
               Keep an honest record of successfully submitted tasks, deleted items, and every "Kal Se Pakka" postponement excuse.
             </p>
           </div>
@@ -85,12 +86,13 @@ const TaskHistoryView = () => {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-cream-50 dark:bg-charcoal-850 rounded-2xl border border-cream-300 dark:border-charcoal-750 p-4 shadow-card flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="bg-white dark:bg-charcoal-850 rounded-2xl border border-cream-300/80 dark:border-charcoal-750 p-4 shadow-card-light dark:shadow-card-dark flex flex-col sm:flex-row items-center justify-between gap-4">
         {/* Filter Pills */}
         <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
           <button
+            type="button"
             onClick={() => setFilterAction('All')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer ${
               filterAction === 'All'
                 ? 'bg-charcoal-900 dark:bg-cream-100 text-cream-100 dark:text-charcoal-900 shadow-sm'
                 : 'bg-cream-200/70 dark:bg-charcoal-800 text-charcoal-600 dark:text-charcoal-400 hover:text-charcoal-900 dark:hover:text-cream-200'
@@ -99,18 +101,20 @@ const TaskHistoryView = () => {
             All ({history.length})
           </button>
           <button
+            type="button"
             onClick={() => setFilterAction('Completed')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer ${
               filterAction === 'Completed'
-                ? 'bg-lime-500 text-charcoal-950 shadow-sm'
+                ? 'bg-lime-400 text-charcoal-950 shadow-sm'
                 : 'bg-cream-200/70 dark:bg-charcoal-800 text-charcoal-600 dark:text-charcoal-400 hover:text-charcoal-900 dark:hover:text-cream-200'
             }`}
           >
             Completed ({completedCount})
           </button>
           <button
+            type="button"
             onClick={() => setFilterAction('Postponed')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer ${
               filterAction === 'Postponed'
                 ? 'bg-amber-500 text-charcoal-950 shadow-sm'
                 : 'bg-cream-200/70 dark:bg-charcoal-800 text-charcoal-600 dark:text-charcoal-400 hover:text-charcoal-900 dark:hover:text-cream-200'
@@ -119,8 +123,9 @@ const TaskHistoryView = () => {
             Postponed ({postponedCount})
           </button>
           <button
+            type="button"
             onClick={() => setFilterAction('Deleted')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer ${
               filterAction === 'Deleted'
                 ? 'bg-rose-500 text-white shadow-sm'
                 : 'bg-cream-200/70 dark:bg-charcoal-800 text-charcoal-600 dark:text-charcoal-400 hover:text-charcoal-900 dark:hover:text-cream-200'
@@ -132,13 +137,14 @@ const TaskHistoryView = () => {
 
         {/* Search */}
         <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 text-charcoal-400 dark:text-charcoal-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-charcoal-400 dark:text-charcoal-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             placeholder="Search history records..."
+            aria-label="Search history records"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-cream-100 dark:bg-charcoal-900 border border-cream-300 dark:border-charcoal-700 rounded-xl pl-9 pr-3 py-1.5 text-xs text-charcoal-900 dark:text-cream-100 placeholder-charcoal-400 dark:placeholder-charcoal-500 focus:outline-none focus:ring-2 focus:ring-coral-500/50"
+            className={getInputClasses({ className: 'pl-9 pr-3 py-2 text-xs font-medium' })}
           />
         </div>
       </div>
@@ -146,7 +152,7 @@ const TaskHistoryView = () => {
       {/* History Items List */}
       <div className="space-y-3">
         {filteredHistory.length === 0 ? (
-          <div className="bg-cream-50 dark:bg-charcoal-850 rounded-2xl border border-cream-300 dark:border-charcoal-750 p-12 text-center">
+          <div className="bg-white dark:bg-charcoal-850 rounded-2xl border border-cream-300/80 dark:border-charcoal-750 p-12 text-center shadow-card-light dark:shadow-card-dark">
             <History className="w-8 h-8 text-charcoal-400 dark:text-charcoal-500 mx-auto mb-3" />
             <h3 className="text-base font-bold text-charcoal-900 dark:text-cream-100 mb-1">No history records found</h3>
             <p className="text-xs text-charcoal-500 dark:text-charcoal-400">
@@ -161,7 +167,7 @@ const TaskHistoryView = () => {
             return (
               <div
                 key={item.id}
-                className="bg-cream-50 dark:bg-charcoal-850 rounded-2xl border border-cream-300 dark:border-charcoal-750 p-4 sm:p-5 transition-all hover:border-coral-500/40 shadow-sm"
+                className="card-hover bg-white dark:bg-charcoal-850 rounded-2xl border border-cream-300/80 dark:border-charcoal-750 p-4 sm:p-5 hover:border-coral-500/40 shadow-card-light dark:shadow-card-dark hover:shadow-elevated"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-start gap-3">
@@ -222,7 +228,7 @@ const TaskHistoryView = () => {
 
                       {/* Notes / description preview */}
                       {item.notes && (
-                        <p className="mt-1 text-xs text-charcoal-600 dark:text-charcoal-350">
+                        <p className="mt-1 text-xs text-charcoal-600 dark:text-charcoal-300">
                           {item.notes}
                         </p>
                       )}

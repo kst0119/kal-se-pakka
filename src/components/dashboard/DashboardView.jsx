@@ -32,7 +32,7 @@ const DashboardView = () => {
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-coral-500/10 border border-coral-500/20 text-coral-600 dark:text-coral-400 text-xs font-bold">
-              <Flame className="w-3.5 h-3.5 text-coral-500 animate-bounce" />
+              <Flame className="w-3.5 h-3.5 text-coral-500" aria-hidden="true" />
               <span>DSA Anti-Procrastination Engine</span>
             </div>
 

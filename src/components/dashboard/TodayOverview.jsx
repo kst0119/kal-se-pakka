@@ -31,11 +31,12 @@ const TodayOverview = () => {
         </div>
 
         <button
+          type="button"
           onClick={() => setActiveTab('tasks')}
-          className="text-xs text-coral-600 dark:text-coral-400 hover:underline font-extrabold flex items-center gap-1 transition-colors cursor-pointer"
+          className="group link-underline text-xs text-coral-600 dark:text-coral-400 font-extrabold gap-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 rounded cursor-pointer"
         >
-          View all
-          <ArrowRight className="w-3.5 h-3.5" />
+          <span>View all</span>
+          <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
         </button>
       </div>
 

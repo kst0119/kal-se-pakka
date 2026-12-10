@@ -13,7 +13,7 @@ export const CategoryBadge = ({ category, className = '' }) => {
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-tight border ${currentStyle} ${className}`}
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-tight border transition-colors duration-150 ${currentStyle} ${className}`}
     >
       {category}
     </span>
@@ -31,12 +31,12 @@ export const ImportanceBadge = ({ importance, className = '' }) => {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold border ${currentStyle} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold border transition-colors duration-150 ${currentStyle} ${className}`}
     >
       <span
         className={`w-1.5 h-1.5 rounded-full ${
           importance === 'High'
-            ? 'bg-coral-500 animate-pulse'
+            ? 'bg-coral-500'
             : importance === 'Medium'
             ? 'bg-amber-500'
             : 'bg-lime-500'
@@ -51,7 +51,7 @@ export const StatusBadge = ({ status, isOverdue = false, className = '' }) => {
   if (isOverdue && status !== 'Completed') {
     return (
       <span
-        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 ${className}`}
+        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 transition-colors duration-150 ${className}`}
       >
         Overdue ⚠️
       </span>
@@ -69,7 +69,7 @@ export const StatusBadge = ({ status, isOverdue = false, className = '' }) => {
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${currentStyle} ${className}`}
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors duration-150 ${currentStyle} ${className}`}
     >
       {status === 'Completed' ? 'Completed ✨' : status}
     </span>

@@ -12,13 +12,13 @@ const TaskCard = ({ task }) => {
   return (
     <div
       className={`
-        group relative flex flex-col justify-between rounded-3xl p-5 sm:p-6 border transition-all duration-200
+        card-hover group relative flex flex-col justify-between rounded-2xl p-5 sm:p-6 border transition-all duration-200
         ${
           isCompleted
             ? 'bg-cream-100/50 dark:bg-charcoal-900/40 border-cream-200 dark:border-charcoal-800 opacity-65'
             : taskOverdue
-            ? 'bg-white dark:bg-charcoal-850 border-rose-500/40 shadow-sm hover:border-rose-500'
-            : 'bg-white dark:bg-charcoal-850 border-cream-200 dark:border-charcoal-750 shadow-card-light dark:shadow-card-dark hover:border-coral-500/50 hover:-translate-y-0.5'
+            ? 'bg-white dark:bg-charcoal-850 border-rose-500/40 shadow-card-light dark:shadow-card-dark hover:border-rose-500 hover:shadow-elevated'
+            : 'bg-white dark:bg-charcoal-850 border-cream-300/80 dark:border-charcoal-750 shadow-card-light dark:shadow-card-dark hover:border-coral-500/50 hover:shadow-elevated'
         }
       `}
     >
@@ -106,8 +106,10 @@ const TaskCard = ({ task }) => {
 
           <div className="flex items-center gap-1">
             <button
+              type="button"
               onClick={() => setEditModalTask(task)}
-              className="p-1.5 rounded-xl text-charcoal-400 hover:text-charcoal-900 dark:hover:text-white hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors cursor-pointer"
+              aria-label={`Edit ${task.title}`}
+              className="p-1.5 rounded-xl text-charcoal-400 hover:text-charcoal-900 dark:hover:text-white hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer"
               title="Edit Task Details"
             >
               <Edit3 className="w-4 h-4" />
@@ -115,8 +117,10 @@ const TaskCard = ({ task }) => {
 
             {!isCompleted && (
               <button
+                type="button"
                 onClick={() => setPostponeModalTask(task)}
-                className="p-1.5 rounded-xl text-charcoal-400 hover:text-amber-500 hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors cursor-pointer"
+                aria-label={`Postpone ${task.title}`}
+                className="p-1.5 rounded-xl text-charcoal-400 hover:text-amber-500 hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer"
                 title="Postpone Task (Kal Se Pakka)"
               >
                 <Hourglass className="w-4 h-4" />
@@ -124,8 +128,10 @@ const TaskCard = ({ task }) => {
             )}
 
             <button
+              type="button"
               onClick={() => toggleTaskStatus(task.id)}
-              className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
+              aria-label={isCompleted ? `Mark ${task.title} pending` : `Mark ${task.title} completed`}
+              className={`p-1.5 rounded-xl transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer ${
                 isCompleted
                   ? 'text-charcoal-400 hover:text-coral-500 hover:bg-cream-200 dark:hover:bg-charcoal-750'
                   : 'text-charcoal-400 hover:text-lime-600 hover:bg-cream-200 dark:hover:bg-charcoal-750'
@@ -136,8 +142,10 @@ const TaskCard = ({ task }) => {
             </button>
 
             <button
+              type="button"
               onClick={() => deleteTask(task.id)}
-              className="p-1.5 rounded-xl text-charcoal-400 hover:text-rose-500 hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors cursor-pointer"
+              aria-label={`Delete ${task.title}`}
+              className="p-1.5 rounded-xl text-charcoal-400 hover:text-rose-500 hover:bg-cream-200 dark:hover:bg-charcoal-750 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer"
               title="Delete Task"
             >
               <Trash2 className="w-4 h-4" />

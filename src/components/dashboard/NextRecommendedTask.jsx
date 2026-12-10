@@ -181,11 +181,13 @@ const NextRecommendedTask = () => {
 
           {/* Jump to tasks */}
           <button
+            type="button"
             onClick={() => setActiveTab('tasks')}
-            className="p-2 text-charcoal-400 hover:text-charcoal-900 dark:hover:text-white transition-colors cursor-pointer"
+            aria-label="View all tasks"
+            className="group p-2 rounded-xl text-charcoal-400 hover:text-charcoal-900 dark:hover:text-white hover:bg-cream-200/70 dark:hover:bg-charcoal-800 transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer"
             title="View all tasks"
           >
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
           </button>
         </div>
       </div>

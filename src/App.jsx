@@ -77,9 +77,9 @@ const AppContent = () => {
   if (loading) {
     return (
       <div className="min-h-screen bg-cream-100 dark:bg-charcoal-900 text-charcoal-900 dark:text-cream-50 flex flex-col items-center justify-center p-4 transition-colors">
-        <div className="relative flex flex-col items-center">
-          <div className="w-16 h-16 rounded-2xl bg-coral-500 flex items-center justify-center text-white font-black text-3xl shadow-coral-glow animate-bounce">
-            <span>⏳</span>
+        <div className="relative flex flex-col items-center animate-fade-in">
+          <div className="w-16 h-16 rounded-2xl bg-coral-500 flex items-center justify-center text-white font-black text-3xl shadow-coral-glow animate-pulse">
+            <span aria-hidden="true">⏳</span>
           </div>
           <div className="mt-5 flex items-center gap-2 font-black text-lg tracking-tight">
             <span>KAL SE PAKKA</span>
@@ -88,7 +88,7 @@ const AppContent = () => {
             </span>
           </div>
           <p className="text-xs text-charcoal-500 dark:text-charcoal-400 mt-2 flex items-center gap-2 font-medium">
-            <span className="w-2 h-2 rounded-full bg-coral-500 animate-ping" />
+            <span className="w-2 h-2 rounded-full bg-coral-500" />
             Loading Supabase cloud session...
           </p>
         </div>

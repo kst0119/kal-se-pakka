@@ -114,15 +114,17 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
 
           {/* Close button for mobile */}
           <button
+            type="button"
             onClick={() => setIsMobileOpen(false)}
-            className="lg:hidden p-1.5 text-charcoal-400 hover:text-charcoal-700 dark:hover:text-cream-200 rounded-lg hover:bg-cream-200 dark:hover:bg-charcoal-800 transition-colors"
+            aria-label="Close navigation menu"
+            className="lg:hidden p-1.5 text-charcoal-400 hover:text-charcoal-700 dark:hover:text-cream-200 rounded-lg hover:bg-cream-200 dark:hover:bg-charcoal-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Navigation Links */}
-        <div className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
+        <nav aria-label="Main navigation" className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
           <div className="px-3 pb-2 text-[11px] font-extrabold tracking-wider uppercase text-charcoal-400 dark:text-charcoal-500">
             Navigation Menu
           </div>
@@ -134,21 +136,23 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
             return (
               <button
                 key={item.id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => handleNavClick(item.id)}
                 className={`
-                  w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all duration-150 group cursor-pointer
+                  relative w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 group focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer
                   ${
                     isActive
                       ? 'bg-coral-500 text-white shadow-coral-glow'
-                      : 'text-charcoal-700 dark:text-charcoal-300 hover:text-charcoal-950 dark:hover:text-white hover:bg-cream-200/70 dark:hover:bg-charcoal-850'
+                      : 'text-charcoal-700 dark:text-charcoal-300 hover:text-charcoal-950 dark:hover:text-white hover:bg-cream-200/70 dark:hover:bg-charcoal-850 hover:translate-x-0.5'
                   }
                 `}
               >
                 <div className="flex items-center gap-3">
                   <div
-                    className={`p-1.5 rounded-lg transition-colors ${
+                    className={`p-1.5 rounded-lg transition-all duration-200 ${
                       isActive
-                        ? 'bg-white/20 text-white'
+                        ? 'bg-white/20 text-white scale-105'
                         : 'text-charcoal-400 dark:text-charcoal-500 group-hover:text-charcoal-700 dark:group-hover:text-cream-200'
                     }`}
                   >
@@ -159,7 +163,7 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
 
                 {item.badge && (
                   <span
-                    className={`text-xs px-2 py-0.5 rounded-full font-bold ${
+                    className={`text-xs px-2 py-0.5 rounded-full font-bold transition-colors ${
                       item.badgeColor || 'bg-cream-200 dark:bg-charcoal-800 text-charcoal-700 dark:text-cream-200'
                     }`}
                   >
@@ -169,7 +173,7 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
               </button>
             );
           })}
-        </div>
+        </nav>
 
         {/* Motivational Quote / Reset Sample Card */}
         <div className="p-4 mx-4 mb-4 rounded-2xl bg-white dark:bg-charcoal-900 border border-cream-200 dark:border-charcoal-800 shadow-sm">
