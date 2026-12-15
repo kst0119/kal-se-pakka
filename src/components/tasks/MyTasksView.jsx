@@ -20,7 +20,7 @@ import { getInputClasses } from '../common/FormControls';
 import { isOverdue } from '../../utils/dateUtils';
 
 const MyTasksView = () => {
-  const { tasks, searchQuery, setSearchQuery, setActiveTab } = useTask();
+  const { tasks, searchQuery, setSearchQuery, setActiveTab, isLoadingTasks } = useTask();
 
   // Local filter states
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -266,8 +266,17 @@ const MyTasksView = () => {
         </Button>
       </div>
 
-      {/* Main View: Grid vs Table vs Empty State */}
-      {filteredTasks.length === 0 ? (
+      {/* Main View: Loading Skeleton vs Grid vs Table vs Empty State */}
+      {isLoadingTasks ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5" aria-busy="true" aria-label="Loading tasks">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div
+              key={i}
+              className="rounded-2xl bg-white dark:bg-charcoal-850 border border-cream-300/80 dark:border-charcoal-750 p-5 h-52 animate-pulse"
+            />
+          ))}
+        </div>
+      ) : filteredTasks.length === 0 ? (
         <div className="bg-white dark:bg-charcoal-850 rounded-3xl border border-cream-200 dark:border-charcoal-750 p-12 text-center flex flex-col items-center justify-center shadow-card-light dark:shadow-card-dark">
           <div className="w-16 h-16 rounded-3xl bg-cream-200 dark:bg-charcoal-800 flex items-center justify-center text-3xl mb-4 shadow-sm">
             🤔
