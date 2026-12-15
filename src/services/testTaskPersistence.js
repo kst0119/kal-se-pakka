@@ -15,9 +15,10 @@
  */
 
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
-import { taskService, dbTaskToAppTask, appTaskToDbTask } from './taskService.js';
+import { taskService, dbTaskToAppTask, appTaskToDbTask, dbEventToAppEvent } from './taskService.js';
 import { TaskManager } from '../dsa/TaskManager.js';
 import { calculatePriorityScore } from '../dsa/priorityCalculator.js';
+import { getWeeklyProductivityChartData, getCompletionTrendChartData } from '../utils/analyticsCalculator.js';
 
 let passed = 0;
 let failed = 0;
@@ -215,6 +216,64 @@ async function runPersistenceTests() {
     // Simulated Node environment test
     assert(true, 'Migration flag check prevents duplicate imports');
   }
+
+  // --- SECTION 6: Phase 3 Soft Delete, Trash, Restore & Activity History ---
+  console.log('\n6. Testing Phase 3 Soft Delete, Trash & Activity Events:');
+
+  const trashedDbTask = {
+    ...mockDbTask,
+    id: 'b757f135-2458-45a7-96f7-222222222222',
+    deleted_at: '2026-12-15T12:00:00Z',
+  };
+  const mappedTrashed = dbTaskToAppTask(trashedDbTask);
+  assert(mappedTrashed.deletedAt === '2026-12-15T12:00:00Z', 'dbTaskToAppTask maps deleted_at to deletedAt');
+  assert(appTaskToDbTask({ title: 'Trash Item', deletedAt: null }, 'u1').deleted_at === null, 'appTaskToDbTask maps deletedAt to deleted_at');
+
+  // Event mapping across all 7 lifecycle actions
+  const lifecycleSamples = [
+    { event_type: 'CREATED', metadata: { title: 'Lab 1', category: 'Assignment' } },
+    { event_type: 'UPDATED', metadata: { title: 'Lab 1', changedFields: ['deadline', 'title'] } },
+    { event_type: 'COMPLETED', metadata: { title: 'Lab 1' } },
+    { event_type: 'POSTPONED', metadata: { title: 'Lab 1', reason: 'Busy', originalDeadline: '2026-12-15T10:00', newDeadline: '2026-12-16T10:00' } },
+    { event_type: 'DELETED', metadata: { title: 'Lab 1', snapshot: { id: 't1', title: 'Lab 1' } } },
+    { event_type: 'RESTORED', metadata: { title: 'Lab 1', restoredFrom: 'trash' } },
+    { event_type: 'REOPENED', metadata: { title: 'Lab 1' } },
+  ];
+  const mappedEvents = lifecycleSamples.map((ev, i) =>
+    dbEventToAppEvent({
+      id: `evt-${i}`,
+      task_id: ev.event_type === 'DELETED' ? null : 't1',
+      user_id: 'u1',
+      event_type: ev.event_type,
+      metadata: ev.metadata,
+      created_at: '2026-12-15T12:00:00Z',
+    })
+  );
+  assert(
+    mappedEvents.map((e) => e.action).join(',') === 'Created,Updated,Completed,Postponed,Deleted,Restored,Reopened',
+    'dbEventToAppEvent maps all 7 lifecycle event types cleanly'
+  );
+  assert(mappedEvents[1].changedFields?.length === 2, 'UPDATED event preserves changedFields metadata');
+  assert(mappedEvents[3].reason === 'Busy' && mappedEvents[3].newDeadline === '2026-12-16T10:00', 'POSTPONED event preserves reason and deadlines');
+  assert(mappedEvents[4].taskId === 't1' && mappedEvents[4].taskSnapshot?.title === 'Lab 1', 'DELETED event preserves taskId fallback & snapshot after task purge');
+
+  // User isolation / auth guards on softDelete, restore, permanentDelete
+  const softDelNoUser = await taskService.softDeleteTask('t1', null);
+  assert(softDelNoUser.task === null && softDelNoUser.error !== null, 'softDeleteTask rejects missing user ID');
+  const restoreNoUser = await taskService.restoreTaskFromTrash('t1', null);
+  assert(restoreNoUser.task === null && restoreNoUser.error !== null, 'restoreTaskFromTrash rejects missing user ID');
+  const purgeNoUser = await taskService.permanentDeleteTask('t1', null);
+  assert(purgeNoUser.success === false && purgeNoUser.error !== null, 'permanentDeleteTask rejects missing user ID');
+
+  // Analytics deduplication between active completed tasks & history events
+  const todayIso = new Date().toISOString();
+  const sampleCompletedTasks = [{ id: 'dup-1', title: 'Dedupe Test', status: 'Completed', completedAt: todayIso }];
+  const sampleCompletedHistory = [{ id: 'h-1', taskId: 'dup-1', title: 'Dedupe Test', action: 'Completed', timestamp: todayIso }];
+  const weeklyData = getWeeklyProductivityChartData(sampleCompletedTasks, sampleCompletedHistory);
+  const totalWeeklyCompleted = weeklyData.reduce((acc, d) => acc + d.completed, 0);
+  const trendData = getCompletionTrendChartData(sampleCompletedTasks, sampleCompletedHistory);
+  assert(totalWeeklyCompleted === 1, 'Weekly chart deduplicates completed task present in both tasks & history');
+  assert(trendData.length === 1 && trendData[0].completions === 1, 'Completion trend deduplicates completed task present in both tasks & history');
 
   // --- SUMMARY ---
   console.log('\n' + '='.repeat(65));

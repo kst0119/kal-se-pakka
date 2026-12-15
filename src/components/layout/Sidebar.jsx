@@ -20,7 +20,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 
 const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
-  const { activeTab, setActiveTab, stats, resetToSampleData, cloudSyncStatus, migrateLocalData } = useTask();
+  const { activeTab, setActiveTab, stats, trashedTasks, resetToSampleData, cloudSyncStatus, migrateLocalData } = useTask();
   const { user, logout } = useAuth();
   const { theme, toggleTheme, isDark } = useTheme();
 
@@ -63,9 +63,10 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     },
     {
       id: 'history',
-      label: 'Task History',
+      label: 'History & Trash',
       icon: History,
-      badge: null,
+      badge: trashedTasks?.length > 0 ? `${trashedTasks.length} Trash` : null,
+      badgeColor: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 font-bold border border-rose-500/20',
     },
   ];
 
@@ -221,6 +222,8 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
                 ? 'Syncing...'
                 : cloudSyncStatus === 'local'
                 ? 'Local / Demo Active'
+                : cloudSyncStatus === 'error'
+                ? 'Sync Error'
                 : 'Supabase Active'}
             </span>
           </div>

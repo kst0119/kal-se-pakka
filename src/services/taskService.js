@@ -1,32 +1,56 @@
 /**
  * taskService.js
  * 
- * Reusable Supabase Cloud Task Persistence Service for KAL SE PAKKA.
- * Provides real database CRUD operations:
- *  - fetchUserTasks(userId)
- *  - createTask(taskData, userId)
- *  - updateTask(taskId, updatedFields, userId)
- *  - deleteTask(taskId, userId)
- *  - completeTask(taskId, userId)
- *  - reopenTask(taskId, userId)
- *  - postponeTask(taskId, newDeadline, postponedCount, userId, reason)
- *  - fetchTaskEvents(userId)
- *  - fetchNotifications(userId)
- *  - markNotificationRead(notifId)
- *  - migrateLocalTasks(localTasks, userId)
+ * Reusable Supabase Cloud Task Persistence & Activity History Service for KAL SE PAKKA.
+ * Provides real database CRUD operations using approved schema:
+ *  - Active / Trashed task queries (`tasks.deleted_at`)
+ *  - Soft delete, Trash restore, and permanent Trash purge (`ON DELETE SET NULL` preserves events)
+ *  - Structured activity events in `public.task_events` with `metadata` JSONB
+ *  - Notifications in `public.notifications`
+ *  - Safe one-time LocalStorage migration
  * 
  * Security & Invariants:
- *  - Scoped to authenticated user session.
+ *  - Scoped to authenticated user session (`user_id`).
  *  - Enforces database status constraints ('pending', 'completed').
- *  - Records task telemetry events into `public.task_events`.
- *  - Records student notifications into `public.notifications`.
- *  - Never exposes service-role keys.
+ *  - Never weakens RLS or exposes service-role keys.
  */
 
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
 
+export const EVENT_TYPE_LABELS = {
+  CREATED: 'Created',
+  UPDATED: 'Updated',
+  COMPLETED: 'Completed',
+  POSTPONED: 'Postponed',
+  DELETED: 'Deleted',
+  RESTORED: 'Restored',
+  REOPENED: 'Reopened',
+};
+
 /**
- * Maps a Supabase Database row to an Application Task object.
+ * Builds normalized JSONB metadata stored alongside task_events.
+ */
+export function buildTaskEventMetadata(task, extra = {}) {
+  const base = task
+    ? {
+        taskId: task.id || null,
+        title: task.title || 'Untitled Task',
+        category: task.category || 'Other',
+        importance: task.importance || 'Medium',
+        deadline: task.deadline || null,
+        duration: task.duration || 1.0,
+        status: task.status || 'Pending',
+      }
+    : {};
+
+  return {
+    ...base,
+    ...extra,
+  };
+}
+
+/**
+ * Maps a Supabase Database `tasks` row to an Application Task object.
  */
 export const dbTaskToAppTask = (dbTask) => {
   if (!dbTask) return null;
@@ -39,22 +63,25 @@ export const dbTaskToAppTask = (dbTask) => {
     category: dbTask.category || 'Other',
     deadline: dbTask.deadline,
     importance: dbTask.importance || 'Medium',
-    duration: typeof dbTask.estimated_effort === 'number'
-      ? dbTask.estimated_effort
-      : parseFloat(dbTask.estimated_effort) || 1.0,
+    duration:
+      typeof dbTask.estimated_effort === 'number'
+        ? dbTask.estimated_effort
+        : parseFloat(dbTask.estimated_effort) || 1.0,
     status: dbTask.status === 'completed' ? 'Completed' : 'Pending',
-    priority: typeof dbTask.priority_score === 'number'
-      ? dbTask.priority_score
-      : parseFloat(dbTask.priority_score) || 0,
+    priority:
+      typeof dbTask.priority_score === 'number'
+        ? dbTask.priority_score
+        : parseFloat(dbTask.priority_score) || 0,
     postponedCount: dbTask.postponed_count || 0,
     createdAt: dbTask.created_at,
     updatedAt: dbTask.updated_at,
     completedAt: dbTask.completed_at || null,
+    deletedAt: dbTask.deleted_at || null,
   };
 };
 
 /**
- * Maps an Application Task object to a Supabase Database row.
+ * Maps an Application Task object to a Supabase Database `tasks` row.
  */
 export const appTaskToDbTask = (appTask, userId) => {
   const dbRecord = {
@@ -75,42 +102,69 @@ export const appTaskToDbTask = (appTask, userId) => {
   if (appTask.completedAt) {
     dbRecord.completed_at = appTask.completedAt;
   }
+  if (appTask.deletedAt !== undefined) {
+    dbRecord.deleted_at = appTask.deletedAt;
+  }
 
   return dbRecord;
 };
 
+/**
+ * Maps a Supabase `task_events` row to a unified Application Activity Event object.
+ */
+export const dbEventToAppEvent = (dbEvent) => {
+  if (!dbEvent) return null;
+
+  const metadata =
+    dbEvent.metadata && typeof dbEvent.metadata === 'object' ? dbEvent.metadata : {};
+  const rawType = String(dbEvent.event_type || 'UPDATED').toUpperCase();
+
+  return {
+    id: dbEvent.id,
+    taskId: dbEvent.task_id || metadata.taskId || metadata.snapshot?.id || null,
+    userId: dbEvent.user_id || null,
+    eventType: rawType,
+    action: EVENT_TYPE_LABELS[rawType] || rawType,
+    title: metadata.title || metadata.snapshot?.title || 'Task Activity',
+    category: metadata.category || metadata.snapshot?.category || null,
+    importance: metadata.importance || metadata.snapshot?.importance || null,
+    reason: metadata.reason || null,
+    originalDeadline: metadata.originalDeadline || null,
+    newDeadline: metadata.newDeadline || null,
+    changedFields: Array.isArray(metadata.changedFields) ? metadata.changedFields : null,
+    notes: metadata.notes || null,
+    taskSnapshot: metadata.snapshot || null,
+    metadata,
+    timestamp: dbEvent.created_at,
+  };
+};
+
 export const taskService = {
   /**
-   * Fetches all tasks belonging to the authenticated user from `public.tasks`.
-   * Row-Level Security automatically ensures user isolation.
-   * 
-   * @param {string} [userId]
-   * @returns {Promise<{ tasks: Array, error: Object|null }>}
+   * Fetches all ACTIVE (non-deleted) tasks belonging to the authenticated user.
    */
   async fetchUserTasks(userId) {
     if (!isSupabaseConfigured) {
       return { tasks: [], error: new Error('Supabase is not configured.') };
     }
+    if (!userId) {
+      return { tasks: [], error: new Error('Authenticated user ID is required.') };
+    }
 
     try {
-      let query = supabase
+      const { data, error } = await supabase
         .from('tasks')
         .select('*')
+        .eq('user_id', userId)
+        .is('deleted_at', null)
         .order('created_at', { ascending: false });
-
-      if (userId) {
-        query = query.eq('user_id', userId);
-      }
-
-      const { data, error } = await query;
 
       if (error) {
         console.error('[taskService.fetchUserTasks] Error:', error.message);
         return { tasks: [], error };
       }
 
-      const tasks = (data || []).map(dbTaskToAppTask);
-      return { tasks, error: null };
+      return { tasks: (data || []).map(dbTaskToAppTask), error: null };
     } catch (err) {
       console.error('[taskService.fetchUserTasks] Unexpected exception:', err);
       return { tasks: [], error: err };
@@ -118,22 +172,49 @@ export const taskService = {
   },
 
   /**
-   * Inserts a new task into `public.tasks` and logs a CREATED event.
-   * 
-   * @param {Object} taskData
-   * @param {string} userId
-   * @returns {Promise<{ task: Object|null, error: Object|null }>}
+   * Fetches all SOFT-DELETED (Trash) tasks belonging to the authenticated user.
    */
-  async createTask(taskData, userId) {
+  async fetchTrashedTasks(userId) {
     if (!isSupabaseConfigured) {
-      return { task: null, error: new Error('Supabase is not configured.') };
+      return { tasks: [], error: new Error('Supabase is not configured.') };
     }
     if (!userId) {
-      return { task: null, error: new Error('Authenticated user ID is required.') };
+      return { tasks: [], error: new Error('Authenticated user ID is required.') };
     }
 
     try {
-      const dbPayload = appTaskToDbTask(taskData, userId);
+      const { data, error } = await supabase
+        .from('tasks')
+        .select('*')
+        .eq('user_id', userId)
+        .not('deleted_at', 'is', null)
+        .order('deleted_at', { ascending: false });
+
+      if (error) {
+        console.error('[taskService.fetchTrashedTasks] Error:', error.message);
+        return { tasks: [], error };
+      }
+
+      return { tasks: (data || []).map(dbTaskToAppTask), error: null };
+    } catch (err) {
+      console.error('[taskService.fetchTrashedTasks] Unexpected exception:', err);
+      return { tasks: [], error: err };
+    }
+  },
+
+  /**
+   * Inserts a new task into `public.tasks` and logs a CREATED (or custom) event with metadata.
+   */
+  async createTask(taskData, userId, options = {}) {
+    if (!isSupabaseConfigured) {
+      return { task: null, event: null, error: new Error('Supabase is not configured.') };
+    }
+    if (!userId) {
+      return { task: null, event: null, error: new Error('Authenticated user ID is required.') };
+    }
+
+    try {
+      const dbPayload = appTaskToDbTask({ ...taskData, deletedAt: null }, userId);
 
       const { data, error } = await supabase
         .from('tasks')
@@ -143,42 +224,49 @@ export const taskService = {
 
       if (error) {
         console.error('[taskService.createTask] Error:', error.message);
-        return { task: null, error };
+        return { task: null, event: null, error };
       }
 
       const createdTask = dbTaskToAppTask(data);
-
-      // Asynchronously log event and notification (non-blocking for UI speed)
-      this.logTaskEvent({
+      const eventType = options.eventType || 'CREATED';
+      const { event } = await this.logTaskEvent({
         taskId: createdTask.id,
         userId,
-        eventType: 'CREATED',
-      }).catch((e) => console.warn('Could not record task event:', e.message));
+        eventType,
+        metadata: buildTaskEventMetadata(createdTask, {
+          priority: createdTask.priority,
+          notes: taskData.notes || null,
+          ...(options.eventMetadata || {}),
+        }),
+      });
 
       this.createNotification({
         userId,
-        title: 'Task Created',
-        message: `Task "${createdTask.title}" scheduled with Priority Score ${createdTask.priority}.`,
+        title: eventType === 'RESTORED' ? 'Task Restored ♻️' : 'Task Created',
+        message:
+          eventType === 'RESTORED'
+            ? `"${createdTask.title}" was restored from archive snapshot.`
+            : `Task "${createdTask.title}" scheduled with Priority Score ${createdTask.priority}.`,
       }).catch((e) => console.warn('Could not record notification:', e.message));
 
-      return { task: createdTask, error: null };
+      return { task: createdTask, event, error: null };
     } catch (err) {
       console.error('[taskService.createTask] Unexpected exception:', err);
-      return { task: null, error: err };
+      return { task: null, event: null, error: err };
     }
   },
 
   /**
    * Updates an existing task in `public.tasks`.
-   * 
-   * @param {string} taskId
-   * @param {Object} updatedFields
-   * @param {string} userId
-   * @returns {Promise<{ task: Object|null, error: Object|null }>}
+   * Pass `{ skipEventLog: true }` when invoked by specialized lifecycle methods
+   * (completeTask, reopenTask, postponeTask) to prevent duplicate UPDATED events.
    */
-  async updateTask(taskId, updatedFields, userId) {
+  async updateTask(taskId, updatedFields, userId, options = {}) {
     if (!isSupabaseConfigured) {
-      return { task: null, error: new Error('Supabase is not configured.') };
+      return { task: null, event: null, error: new Error('Supabase is not configured.') };
+    }
+    if (!userId) {
+      return { task: null, event: null, error: new Error('Authenticated user ID is required.') };
     }
 
     try {
@@ -206,45 +294,47 @@ export const taskService = {
       if (updatedFields.postponedCount !== undefined) {
         patch.postponed_count = updatedFields.postponedCount;
       }
-
-      let query = supabase.from('tasks').update(patch).eq('id', taskId);
-      if (userId) {
-        query = query.eq('user_id', userId);
+      if (updatedFields.deletedAt !== undefined) {
+        patch.deleted_at = updatedFields.deletedAt;
       }
 
-      const { data, error } = await query.select().single();
+      const { data, error } = await supabase
+        .from('tasks')
+        .update(patch)
+        .eq('id', taskId)
+        .eq('user_id', userId)
+        .select()
+        .single();
 
       if (error) {
         console.error('[taskService.updateTask] Error:', error.message);
-        return { task: null, error };
+        return { task: null, event: null, error };
       }
 
       const updatedTask = dbTaskToAppTask(data);
+      let event = null;
 
-      if (userId) {
-        this.logTaskEvent({
+      if (!options.skipEventLog) {
+        const res = await this.logTaskEvent({
           taskId,
           userId,
-          eventType: 'UPDATED',
-        }).catch((e) => console.warn('Could not record task event:', e.message));
+          eventType: options.eventType || 'UPDATED',
+          metadata: buildTaskEventMetadata(updatedTask, options.eventMetadata || {}),
+        });
+        event = res.event;
       }
 
-      return { task: updatedTask, error: null };
+      return { task: updatedTask, event, error: null };
     } catch (err) {
       console.error('[taskService.updateTask] Unexpected exception:', err);
-      return { task: null, error: err };
+      return { task: null, event: null, error: err };
     }
   },
 
   /**
-   * Marks a task as completed with timestamp.
-   * 
-   * @param {string} taskId
-   * @param {string} userId
-   * @param {string} taskTitle
-   * @returns {Promise<{ task: Object|null, error: Object|null }>}
+   * Marks a task as completed with timestamp and logs a COMPLETED event.
    */
-  async completeTask(taskId, userId, taskTitle = 'Task') {
+  async completeTask(taskId, userId, taskTitle = 'Task', extraMetadata = {}) {
     const completedAt = new Date().toISOString();
     const result = await this.updateTask(
       taskId,
@@ -252,35 +342,37 @@ export const taskService = {
         status: 'Completed',
         completedAt,
       },
-      userId
+      userId,
+      { skipEventLog: true }
     );
 
-    if (result.task && userId) {
-      this.logTaskEvent({
-        taskId,
-        userId,
-        eventType: 'COMPLETED',
-      }).catch((e) => console.warn('Could not record task event:', e.message));
-
-      this.createNotification({
-        userId,
-        title: 'Task Completed 🎉',
-        message: `Great focus! "${taskTitle}" marked as completed and cleared from priority queue.`,
-      }).catch((e) => console.warn('Could not record notification:', e.message));
+    if (result.error || !result.task) {
+      return result;
     }
 
-    return result;
+    const { event } = await this.logTaskEvent({
+      taskId,
+      userId,
+      eventType: 'COMPLETED',
+      metadata: buildTaskEventMetadata(result.task, {
+        completedAt,
+        ...extraMetadata,
+      }),
+    });
+
+    this.createNotification({
+      userId,
+      title: 'Task Completed 🎉',
+      message: `Great focus! "${taskTitle}" marked as completed and cleared from priority queue.`,
+    }).catch((e) => console.warn('Could not record notification:', e.message));
+
+    return { task: result.task, event, error: null };
   },
 
   /**
-   * Reopens a completed task back to pending status.
-   * 
-   * @param {string} taskId
-   * @param {string} userId
-   * @param {number} priorityScore
-   * @returns {Promise<{ task: Object|null, error: Object|null }>}
+   * Reopens a completed task back to pending status and logs a REOPENED event.
    */
-  async reopenTask(taskId, userId, priorityScore) {
+  async reopenTask(taskId, userId, priorityScore, extraMetadata = {}) {
     const result = await this.updateTask(
       taskId,
       {
@@ -288,33 +380,37 @@ export const taskService = {
         completedAt: null,
         priority: priorityScore,
       },
-      userId
+      userId,
+      { skipEventLog: true }
     );
 
-    if (result.task && userId) {
-      this.logTaskEvent({
-        taskId,
-        userId,
-        eventType: 'REOPENED',
-      }).catch((e) => console.warn('Could not record task event:', e.message));
+    if (result.error || !result.task) {
+      return result;
     }
 
-    return result;
+    const { event } = await this.logTaskEvent({
+      taskId,
+      userId,
+      eventType: 'REOPENED',
+      metadata: buildTaskEventMetadata(result.task, extraMetadata),
+    });
+
+    return { task: result.task, event, error: null };
   },
 
   /**
-   * Postpones a task to a new deadline and increments postponement counter.
-   * 
-   * @param {Object} params
-   * @param {string} params.taskId
-   * @param {string} params.newDeadline
-   * @param {number} params.postponedCount
-   * @param {string} params.userId
-   * @param {string} [params.taskTitle]
-   * @param {number} [params.newPriority]
-   * @returns {Promise<{ task: Object|null, error: Object|null }>}
+   * Postpones a task to a new deadline, increments postponement count, and logs POSTPONED.
    */
-  async postponeTask({ taskId, newDeadline, postponedCount, userId, taskTitle = 'Task', newPriority }) {
+  async postponeTask({
+    taskId,
+    newDeadline,
+    postponedCount,
+    userId,
+    taskTitle = 'Task',
+    newPriority,
+    originalDeadline = null,
+    reason = 'Rescheduled',
+  }) {
     const result = await this.updateTask(
       taskId,
       {
@@ -323,105 +419,233 @@ export const taskService = {
         postponedCount,
         priority: newPriority,
       },
-      userId
+      userId,
+      { skipEventLog: true }
     );
 
-    if (result.task && userId) {
-      this.logTaskEvent({
-        taskId,
-        userId,
-        eventType: 'POSTPONED',
-      }).catch((e) => console.warn('Could not record task event:', e.message));
-
-      this.createNotification({
-        userId,
-        title: 'Task Postponed ⏳',
-        message: `"${taskTitle}" postponed. Delay count incremented to ${postponedCount}. Priority recalculated.`,
-      }).catch((e) => console.warn('Could not record notification:', e.message));
+    if (result.error || !result.task) {
+      return result;
     }
 
-    return result;
+    const { event } = await this.logTaskEvent({
+      taskId,
+      userId,
+      eventType: 'POSTPONED',
+      metadata: buildTaskEventMetadata(result.task, {
+        originalDeadline,
+        newDeadline,
+        reason,
+        postponedCount,
+      }),
+    });
+
+    this.createNotification({
+      userId,
+      title: 'Task Postponed ⏳',
+      message: `"${taskTitle}" postponed. Delay count incremented to ${postponedCount}. Priority recalculated.`,
+    }).catch((e) => console.warn('Could not record notification:', e.message));
+
+    return { task: result.task, event, error: null };
   },
 
   /**
-   * Deletes a task from `public.tasks`.
-   * Safely removes referencing events if needed.
-   * 
-   * @param {string} taskId
-   * @param {string} userId
-   * @returns {Promise<{ success: boolean, error: Object|null }>}
+   * Soft-deletes a task by setting `deleted_at` (moves task to Trash).
+   * Preserves all existing `task_events` and logs a DELETED event with snapshot metadata.
    */
-  async deleteTask(taskId, userId) {
+  async softDeleteTask(taskId, userId, taskSnapshot = null) {
     if (!isSupabaseConfigured) {
-      return { success: false, error: new Error('Supabase is not configured.') };
+      return { task: null, event: null, error: new Error('Supabase is not configured.') };
+    }
+    if (!userId) {
+      return { task: null, event: null, error: new Error('Authenticated user ID is required.') };
     }
 
     try {
-      // 1. Clean up referencing events to respect foreign key constraint
-      try {
-        await supabase.from('task_events').delete().eq('task_id', taskId);
-      } catch (e) {
-        // Continue if CASCADE already handles it
-      }
+      const deletedAt = new Date().toISOString();
 
-      // 2. Delete task row
-      let query = supabase.from('tasks').delete().eq('id', taskId);
-      if (userId) {
-        query = query.eq('user_id', userId);
-      }
+      const { data, error } = await supabase
+        .from('tasks')
+        .update({
+          deleted_at: deletedAt,
+          updated_at: deletedAt,
+        })
+        .eq('id', taskId)
+        .eq('user_id', userId)
+        .is('deleted_at', null)
+        .select()
+        .single();
 
-      const { error } = await query;
       if (error) {
-        console.error('[taskService.deleteTask] Error:', error.message);
+        console.error('[taskService.softDeleteTask] Error:', error.message);
+        return { task: null, event: null, error };
+      }
+
+      const deletedTask = dbTaskToAppTask(data);
+      const snapshot = taskSnapshot ? { ...taskSnapshot, deletedAt } : deletedTask;
+
+      const { event } = await this.logTaskEvent({
+        taskId,
+        userId,
+        eventType: 'DELETED',
+        metadata: buildTaskEventMetadata(deletedTask, {
+          deletedAt,
+          snapshot,
+          notes: taskSnapshot?.notes || taskSnapshot?.description || 'Moved to Trash.',
+        }),
+      });
+
+      return { task: deletedTask, event, error: null };
+    } catch (err) {
+      console.error('[taskService.softDeleteTask] Unexpected exception:', err);
+      return { task: null, event: null, error: err };
+    }
+  },
+
+  /**
+   * Restores a soft-deleted task from Trash (`deleted_at = null`) and logs RESTORED.
+   */
+  async restoreTaskFromTrash(taskId, userId, newPriority = undefined) {
+    if (!isSupabaseConfigured) {
+      return { task: null, event: null, error: new Error('Supabase is not configured.') };
+    }
+    if (!userId) {
+      return { task: null, event: null, error: new Error('Authenticated user ID is required.') };
+    }
+
+    try {
+      const patch = {
+        deleted_at: null,
+        updated_at: new Date().toISOString(),
+      };
+      if (typeof newPriority === 'number') {
+        patch.priority_score = newPriority;
+      }
+
+      const { data, error } = await supabase
+        .from('tasks')
+        .update(patch)
+        .eq('id', taskId)
+        .eq('user_id', userId)
+        .not('deleted_at', 'is', null)
+        .select()
+        .single();
+
+      if (error) {
+        console.error('[taskService.restoreTaskFromTrash] Error:', error.message);
+        return { task: null, event: null, error };
+      }
+
+      const restoredTask = dbTaskToAppTask(data);
+      const { event } = await this.logTaskEvent({
+        taskId: restoredTask.id,
+        userId,
+        eventType: 'RESTORED',
+        metadata: buildTaskEventMetadata(restoredTask, {
+          restoredFrom: 'trash',
+          notes: 'Restored from Trash to active schedule.',
+        }),
+      });
+
+      this.createNotification({
+        userId,
+        title: 'Task Restored ♻️',
+        message: `"${restoredTask.title}" was restored from Trash back to your active schedule.`,
+      }).catch((e) => console.warn('Could not record notification:', e.message));
+
+      return { task: restoredTask, event, error: null };
+    } catch (err) {
+      console.error('[taskService.restoreTaskFromTrash] Unexpected exception:', err);
+      return { task: null, event: null, error: err };
+    }
+  },
+
+  /**
+   * Permanently deletes a task ONLY from Trash (`deleted_at IS NOT NULL`).
+   * Does NOT delete `task_events`: DB foreign key ON DELETE SET NULL keeps audit history intact.
+   */
+  async permanentDeleteTask(taskId, userId) {
+    if (!isSupabaseConfigured) {
+      return { success: false, error: new Error('Supabase is not configured.') };
+    }
+    if (!userId) {
+      return { success: false, error: new Error('Authenticated user ID is required.') };
+    }
+
+    try {
+      const { error } = await supabase
+        .from('tasks')
+        .delete()
+        .eq('id', taskId)
+        .eq('user_id', userId)
+        .not('deleted_at', 'is', null);
+
+      if (error) {
+        console.error('[taskService.permanentDeleteTask] Error:', error.message);
         return { success: false, error };
       }
 
       return { success: true, error: null };
     } catch (err) {
-      console.error('[taskService.deleteTask] Unexpected exception:', err);
+      console.error('[taskService.permanentDeleteTask] Unexpected exception:', err);
       return { success: false, error: err };
     }
   },
 
   /**
-   * Logs a task activity event to `public.task_events`.
-   * 
-   * @param {Object} params
-   * @param {string} params.taskId
-   * @param {string} params.userId
-   * @param {string} params.eventType 'CREATED' | 'UPDATED' | 'COMPLETED' | 'POSTPONED' | 'REOPENED'
-   * @returns {Promise<{ success: boolean, error: Object|null }>}
+   * Backwards-compatible alias performing safe soft deletion.
    */
-  async logTaskEvent({ taskId, userId, eventType }) {
-    if (!isSupabaseConfigured || !userId) return { success: false, error: null };
+  async deleteTask(taskId, userId, taskSnapshot = null) {
+    const result = await this.softDeleteTask(taskId, userId, taskSnapshot);
+    return {
+      success: Boolean(result.task) && !result.error,
+      task: result.task,
+      event: result.event,
+      error: result.error,
+    };
+  },
+
+  /**
+   * Logs a task activity event to `public.task_events` with JSONB metadata.
+   */
+  async logTaskEvent({ taskId, userId, eventType, metadata = {} }) {
+    if (!isSupabaseConfigured || !userId) return { success: false, event: null, error: null };
 
     try {
-      const { data, error } = await supabase.from('task_events').insert({
-        task_id: taskId,
-        user_id: userId,
-        event_type: eventType,
-      });
+      const safeMetadata = {
+        ...(metadata && typeof metadata === 'object' ? metadata : {}),
+        taskId: taskId || metadata?.taskId || null,
+      };
 
-      return { success: !error, error };
+      const { data, error } = await supabase
+        .from('task_events')
+        .insert({
+          task_id: taskId || null,
+          user_id: userId,
+          event_type: eventType,
+          metadata: safeMetadata,
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.warn('[taskService.logTaskEvent] Error:', error.message);
+        return { success: false, event: null, error };
+      }
+
+      return { success: true, event: dbEventToAppEvent(data), error: null };
     } catch (err) {
-      return { success: false, error: err };
+      return { success: false, event: null, error: err };
     }
   },
 
   /**
    * Dispatches an in-app student notification into `public.notifications`.
-   * 
-   * @param {Object} params
-   * @param {string} params.userId
-   * @param {string} params.title
-   * @param {string} params.message
-   * @returns {Promise<{ success: boolean, error: Object|null }>}
    */
   async createNotification({ userId, title, message }) {
     if (!isSupabaseConfigured || !userId) return { success: false, error: null };
 
     try {
-      const { data, error } = await supabase.from('notifications').insert({
+      const { error } = await supabase.from('notifications').insert({
         user_id: userId,
         title,
         message,
@@ -435,12 +659,9 @@ export const taskService = {
   },
 
   /**
-   * Fetches task events history for the user from `public.task_events`.
-   * 
-   * @param {string} userId
-   * @returns {Promise<{ events: Array, error: Object|null }>}
+   * Fetches chronological task activity events for the authenticated user.
    */
-  async fetchTaskEvents(userId) {
+  async fetchTaskEvents(userId, limit = 100) {
     if (!isSupabaseConfigured || !userId) return { events: [], error: null };
 
     try {
@@ -449,19 +670,25 @@ export const taskService = {
         .select('*')
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
-        .limit(50);
+        .limit(limit);
 
-      return { events: data || [], error };
+      if (error) {
+        console.error('[taskService.fetchTaskEvents] Error:', error.message);
+        return { events: [], error };
+      }
+
+      return {
+        events: (data || []).map(dbEventToAppEvent).filter(Boolean),
+        error: null,
+      };
     } catch (err) {
+      console.error('[taskService.fetchTaskEvents] Unexpected exception:', err);
       return { events: [], error: err };
     }
   },
 
   /**
    * Fetches user notifications from `public.notifications`.
-   * 
-   * @param {string} userId
-   * @returns {Promise<{ notifications: Array, error: Object|null }>}
    */
   async fetchNotifications(userId) {
     if (!isSupabaseConfigured || !userId) return { notifications: [], error: null };
@@ -482,9 +709,6 @@ export const taskService = {
 
   /**
    * Marks a notification as read.
-   * 
-   * @param {string|number} notifId
-   * @returns {Promise<{ success: boolean, error: Object|null }>}
    */
   async markNotificationRead(notifId) {
     if (!isSupabaseConfigured) return { success: false, error: null };
@@ -503,9 +727,6 @@ export const taskService = {
 
   /**
    * Marks all unread notifications as read for the user.
-   * 
-   * @param {string} userId
-   * @returns {Promise<{ success: boolean, error: Object|null }>}
    */
   async markAllNotificationsRead(userId) {
     if (!isSupabaseConfigured || !userId) return { success: false, error: null };
@@ -526,10 +747,6 @@ export const taskService = {
   /**
    * Performs a safe, one-time migration of LocalStorage tasks to Supabase.
    * Prevents duplicate imports by tracking a user-specific migration flag.
-   * 
-   * @param {Array<Object>} localTasks
-   * @param {string} userId
-   * @returns {Promise<{ migratedCount: number, error: Object|null }>}
    */
   async migrateLocalTasks(localTasks = [], userId) {
     if (!isSupabaseConfigured || !userId) {
@@ -549,8 +766,7 @@ export const taskService = {
     }
 
     try {
-      // Map valid tasks (omitting local string IDs like 'task-1' so Postgres assigns UUIDs)
-      const recordsToInsert = localTasks.map((t) => appTaskToDbTask(t, userId));
+      const recordsToInsert = localTasks.map((t) => appTaskToDbTask({ ...t, deletedAt: null }, userId));
 
       const { data, error } = await supabase
         .from('tasks')
@@ -562,19 +778,27 @@ export const taskService = {
         return { migratedCount: 0, error, alreadyMigrated: false };
       }
 
-      // Mark migration flag in localStorage to prevent duplicate imports on refresh
       localStorage.setItem(migrationKey, 'true');
 
-      // Log notification
+      const migratedTasks = (data || []).map(dbTaskToAppTask);
+      for (const task of migratedTasks) {
+        await this.logTaskEvent({
+          taskId: task.id,
+          userId,
+          eventType: 'CREATED',
+          metadata: buildTaskEventMetadata(task, { source: 'local_migration' }),
+        });
+      }
+
       this.createNotification({
         userId,
         title: 'Local Tasks Migrated ☁️',
-        message: `Successfully migrated ${data?.length || 0} local tasks to your Supabase cloud storage!`,
+        message: `Successfully migrated ${migratedTasks.length} local tasks to your Supabase cloud storage!`,
       }).catch(() => {});
 
       return {
-        migratedCount: data?.length || 0,
-        migratedTasks: (data || []).map(dbTaskToAppTask),
+        migratedCount: migratedTasks.length,
+        migratedTasks,
         error: null,
         alreadyMigrated: false,
       };
@@ -584,4 +808,3 @@ export const taskService = {
     }
   },
 };
-

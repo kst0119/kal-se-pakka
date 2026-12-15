@@ -1,23 +1,23 @@
 /**
  * TaskContext.jsx
  * 
- * Global Task Management, DSA Coordination & Cloud Persistence Context for KAL SE PAKKA.
+ * Global Task Management, DSA Coordination, Activity History & Cloud Persistence Context.
  * Coordinates:
- *  1. Supabase Cloud Persistence (`public.tasks`, `task_events`, `notifications`) for authenticated users.
- *  2. Robust LocalStorage & In-Memory fallback for Guest / Demo users or when offline.
- *  3. In-memory DSA Coordinator: Hash Map for O(1) lookups and Custom Max Heap for dynamic priority queueing.
- *  4. Real Recharts analytics, productivity metrics, and algorithmic procrastination score.
- *  5. Reliable task CRUD operations: Add, Edit, Delete, Complete, Postpone, Restore.
+ *  1. Strict user-isolated Supabase Cloud Persistence (`public.tasks` w/ `deleted_at`, `task_events` w/ `metadata`, `notifications`).
+ *  2. Guest / Demo Mode persistence in isolated `ksp_guest_*` LocalStorage keys.
+ *  3. Soft deletion to Trash, restoration back to active queue, and permanent Trash purge.
+ *  4. Full lifecycle activity history: Created, Updated, Completed, Postponed, Deleted, Restored, Reopened.
+ *  5. In-memory DSA Coordinator: Hash Map for O(1) lookups and Custom Max Heap for priority queueing.
+ *  6. Duplicate-operation protection and explicit cloud error handling without fake UI updates.
  */
 
-import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { INITIAL_TASKS } from '../constants/initialTasks';
-import { isDueToday, isOverdue } from '../utils/dateUtils';
+import { isDueToday } from '../utils/dateUtils';
 import { TaskManager } from '../dsa/TaskManager.js';
 import { calculatePriorityScore } from '../dsa/priorityCalculator.js';
 import {
   calculateProductivityStats,
-  calculateProcrastinationScore,
   getContextualHumorMessage,
   getCompletedVsPendingChartData,
   getCategoryChartData,
@@ -25,25 +25,90 @@ import {
   getCompletionTrendChartData,
 } from '../utils/analyticsCalculator.js';
 import { useAuth } from './AuthContext';
-import { taskService } from '../services/taskService';
+import { taskService, EVENT_TYPE_LABELS, buildTaskEventMetadata } from '../services/taskService';
 import { getReaction } from '../utils/reactions';
 
 const TaskContext = createContext();
 
-const STORAGE_KEY_TASKS = 'kal_se_pakka_tasks_v1';
-const STORAGE_KEY_HISTORY = 'kal_se_pakka_history_v1';
+// Isolated Guest LocalStorage keys (never shared across authenticated Supabase accounts)
+const GUEST_KEY_TASKS = 'ksp_guest_tasks_v1';
+const GUEST_KEY_TRASH = 'ksp_guest_trash_v1';
+const GUEST_KEY_HISTORY = 'ksp_guest_history_v1';
+const GUEST_KEY_SEEDED = 'ksp_guest_seeded_v1';
+const LEGACY_KEY_TASKS = 'kal_se_pakka_tasks_v1';
+
+/**
+ * Builds a unified activity event record matching `dbEventToAppEvent` shape.
+ */
+function createActivityEvent({ taskId, userId, eventType, task, extraMetadata = {}, id = null, timestamp = null }) {
+  const normalizedType = String(eventType || 'UPDATED').toUpperCase();
+  const metadata = buildTaskEventMetadata(task, {
+    taskId: taskId || task?.id || null,
+    ...extraMetadata,
+  });
+
+  return {
+    id: id || `evt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    taskId: taskId || task?.id || null,
+    userId: userId || null,
+    eventType: normalizedType,
+    action: EVENT_TYPE_LABELS[normalizedType] || normalizedType,
+    title: metadata.title || task?.title || 'Task Activity',
+    category: metadata.category || task?.category || null,
+    importance: metadata.importance || task?.importance || null,
+    reason: metadata.reason || null,
+    originalDeadline: metadata.originalDeadline || null,
+    newDeadline: metadata.newDeadline || null,
+    changedFields: Array.isArray(metadata.changedFields) ? metadata.changedFields : null,
+    notes: metadata.notes || null,
+    taskSnapshot: metadata.snapshot || null,
+    metadata,
+    timestamp: timestamp || new Date().toISOString(),
+  };
+}
+
+/**
+ * Prepends an event while preventing duplicate IDs or identical rapid double-writes.
+ */
+function prependUniqueEvent(prevEvents, newEvent) {
+  if (!newEvent) return prevEvents;
+  const newTs = new Date(newEvent.timestamp).getTime();
+
+  const isDuplicate = prevEvents.some((ev) => {
+    if (ev.id && newEvent.id && ev.id === newEvent.id) return true;
+    const sameTask = ev.taskId && newEvent.taskId && ev.taskId === newEvent.taskId;
+    const sameType = ev.eventType === newEvent.eventType;
+    const evTs = new Date(ev.timestamp).getTime();
+    return sameTask && sameType && Math.abs(newTs - evTs) < 1000;
+  });
+
+  if (isDuplicate) return prevEvents;
+  return [newEvent, ...prevEvents];
+}
+
+function dedupeEventsList(events = []) {
+  const seenIds = new Set();
+  const result = [];
+  for (const ev of events) {
+    if (!ev || !ev.id || seenIds.has(ev.id)) continue;
+    seenIds.add(ev.id);
+    result.push(ev);
+  }
+  return result;
+}
 
 export const TaskProvider = ({ children }) => {
   const { user } = useAuth();
 
   // Navigation tab state
   const [activeTab, setActiveTab] = useState('dashboard');
-  
+
   // Search query (accessible globally from header/views)
   const [searchQuery, setSearchQuery] = useState('');
 
   // Toast notification state
   const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
 
   // Modals state
   const [postponeModalTask, setPostponeModalTask] = useState(null);
@@ -54,61 +119,45 @@ export const TaskProvider = ({ children }) => {
   const [cloudSyncStatus, setCloudSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'synced' | 'local' | 'error'
   const [notifications, setNotifications] = useState([]);
 
-  // Core DSA Coordinator: Encapsulates Hash Map and Custom Max Heap
+  // Guards to prevent premature local writes and duplicate concurrent mutations
+  const hasLoadedRef = useRef(false);
+  const inFlightOpsRef = useRef(new Set());
+
+  // Core DSA Coordinator: Encapsulates Hash Map and Custom Max Heap (active tasks ONLY)
   const taskManagerRef = useRef(new TaskManager());
 
-  // Tasks state
+  // Active tasks, soft-deleted Trash tasks, and chronological activity history
   const [tasks, setTasks] = useState([]);
+  const [trashedTasks, setTrashedTasks] = useState([]);
+  const [history, setHistory] = useState([]);
 
-  // History entries for completed, postponed & deleted tasks
-  const [history, setHistory] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_HISTORY);
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch (e) {
-      console.error('Failed to load history from localStorage', e);
+  const showToast = useCallback((message, type = 'success') => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
     }
-    return [
-      {
-        id: 'hist-1',
-        taskId: 'task-6',
-        title: 'Update Tech Resume & LeetCode Profile',
-        category: 'Personal',
-        action: 'Completed',
-        timestamp: new Date(Date.now() - 86400000).toISOString(),
-        importance: 'Medium',
-        notes: 'Mentor approved profile and projects.',
-      },
-      {
-        id: 'hist-2',
-        taskId: 'task-8',
-        title: 'Register for Inter-College Hackathon 2026',
-        category: 'Other',
-        action: 'Completed',
-        timestamp: new Date(Date.now() - 172800000).toISOString(),
-        importance: 'Medium',
-        notes: 'Team registered for Web3 and AI tracks.',
-      },
-    ];
-  });
 
-  const showToast = (message, type = 'success') => {
-    setToast({ message, type, id: Date.now() });
-    setTimeout(() => {
+    if (!message) {
       setToast(null);
+      return;
+    }
+
+    setToast({ message, type, id: Date.now() });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
     }, 4000);
-  };
+  }, []);
 
   /**
-   * Helper: Prepare initial sample tasks with calculated priority scores
+   * Prepare initial college sample tasks with calculated priority scores.
    */
   const getSeededSampleTasks = () => {
     return INITIAL_TASKS.map((t) => {
       const priorityData = calculatePriorityScore(t);
       return {
         ...t,
+        deletedAt: null,
         priority: priorityData.priorityScore,
         priorityData,
       };
@@ -116,105 +165,173 @@ export const TaskProvider = ({ children }) => {
   };
 
   /**
-   * 1. Task Loading & Initialization
-   * Supports both Supabase Cloud persistence and Instant Guest / LocalStorage Mode.
+   * Refresh notifications from Supabase for authenticated users.
+   */
+  const refreshCloudNotifications = useCallback(async (userId) => {
+    if (!userId) return;
+    const { notifications: userNotifs } = await taskService.fetchNotifications(userId);
+    if (Array.isArray(userNotifs)) {
+      setNotifications(userNotifs);
+    }
+  }, []);
+
+  /**
+   * Push a local notification in Guest Demo mode.
+   */
+  const pushGuestNotification = useCallback((title, message) => {
+    setNotifications((prev) => [
+      {
+        id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        message,
+        is_read: false,
+        created_at: new Date().toISOString(),
+      },
+      ...prev.slice(0, 19),
+    ]);
+  }, []);
+
+  /**
+   * Guard wrapper preventing duplicate rapid invocations for the same task action.
+   */
+  const withOpLock = async (opKey, fn) => {
+    if (inFlightOpsRef.current.has(opKey)) {
+      return { success: false, duplicateBlocked: true };
+    }
+    inFlightOpsRef.current.add(opKey);
+    try {
+      return await fn();
+    } finally {
+      inFlightOpsRef.current.delete(opKey);
+    }
+  };
+
+  /**
+   * 1. Load User-Scoped Tasks, Trash & Activity History on Auth/Session Change
+   * Immediately clears previous account state before fetching to prevent leakage.
    */
   useEffect(() => {
     let isMounted = true;
+    hasLoadedRef.current = false;
+
+    // Reset state immediately on account switch / logout
+    setTasks([]);
+    setTrashedTasks([]);
+    setHistory([]);
+    setNotifications([]);
+    setPostponeModalTask(null);
+    setEditModalTask(null);
 
     const loadTasksData = async () => {
-      setIsLoadingTasks(true);
-
-      // A) GUEST / DEMO MODE OR UNCONFIGURED SUPABASE
-      if (!user?.id || user.isGuest) {
-        setCloudSyncStatus('local');
-        let localTasks = [];
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY_TASKS);
-          if (saved) localTasks = JSON.parse(saved);
-        } catch (e) {
-          console.warn('Could not read tasks from localStorage', e);
-        }
-
-        if (!localTasks || localTasks.length === 0) {
-          localTasks = getSeededSampleTasks();
-          try {
-            localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(localTasks));
-          } catch (e) {}
-        }
-
+      if (!user?.id) {
         if (isMounted) {
-          setTasks(localTasks);
+          setCloudSyncStatus('idle');
           setIsLoadingTasks(false);
         }
         return;
       }
 
-      // B) AUTHENTICATED SUPABASE USER
+      setIsLoadingTasks(true);
+
+      // A) GUEST / DEMO MODE (isolated ksp_guest_* storage)
+      if (user.isGuest) {
+        setCloudSyncStatus('local');
+        let localTasks = [];
+        let localTrash = [];
+        let localHistory = [];
+
+        try {
+          const alreadySeeded = localStorage.getItem(GUEST_KEY_SEEDED) === 'true';
+          const savedTasks = localStorage.getItem(GUEST_KEY_TASKS);
+          const savedTrash = localStorage.getItem(GUEST_KEY_TRASH);
+          const savedHistory = localStorage.getItem(GUEST_KEY_HISTORY);
+
+          if (savedTasks !== null) {
+            localTasks = JSON.parse(savedTasks) || [];
+          } else if (!alreadySeeded) {
+            // Migrate legacy guest tasks if present, otherwise seed samples once
+            const legacy = localStorage.getItem(LEGACY_KEY_TASKS);
+            localTasks = legacy ? JSON.parse(legacy) : getSeededSampleTasks();
+          }
+
+          if (savedTrash !== null) {
+            localTrash = JSON.parse(savedTrash) || [];
+          }
+          if (savedHistory !== null) {
+            localHistory = JSON.parse(savedHistory) || [];
+          }
+
+          if (!alreadySeeded) {
+            if (!Array.isArray(localTasks) || localTasks.length === 0) {
+              localTasks = getSeededSampleTasks();
+            }
+            localStorage.setItem(GUEST_KEY_SEEDED, 'true');
+            localStorage.setItem(GUEST_KEY_TASKS, JSON.stringify(localTasks));
+            localStorage.setItem(GUEST_KEY_TRASH, JSON.stringify(localTrash));
+            localStorage.setItem(GUEST_KEY_HISTORY, JSON.stringify(localHistory));
+          }
+        } catch (e) {
+          console.warn('Could not read guest state from localStorage:', e);
+        }
+
+        if (isMounted) {
+          setTasks((localTasks || []).filter((t) => !t.deletedAt));
+          setTrashedTasks(localTrash || []);
+          setHistory(dedupeEventsList(localHistory || []));
+          hasLoadedRef.current = true;
+          setIsLoadingTasks(false);
+        }
+        return;
+      }
+
+      // B) AUTHENTICATED SUPABASE USER (Cloud is single source of truth)
       setCloudSyncStatus('syncing');
 
       try {
-        const { tasks: cloudTasks, error } = await taskService.fetchUserTasks(user.id);
+        const [activeRes, trashRes, eventsRes, notifsRes] = await Promise.all([
+          taskService.fetchUserTasks(user.id),
+          taskService.fetchTrashedTasks(user.id),
+          taskService.fetchTaskEvents(user.id),
+          taskService.fetchNotifications(user.id),
+        ]);
 
-        if (error) {
-          console.warn('[TaskContext] Cloud fetch error, falling back to local tasks:', error.message);
-          let fallbackTasks = [];
-          try {
-            const saved = localStorage.getItem(STORAGE_KEY_TASKS);
-            if (saved) fallbackTasks = JSON.parse(saved);
-          } catch (e) {}
+        if (!isMounted) return;
 
-          if (!fallbackTasks || fallbackTasks.length === 0) {
-            fallbackTasks = getSeededSampleTasks();
-          }
-
-          if (isMounted) {
-            setTasks(fallbackTasks);
-            setCloudSyncStatus('local');
-          }
-        } else if (isMounted) {
-          // If no cloud tasks exist yet for this user, seed initial college tasks
-          if (cloudTasks.length === 0) {
-            let localToMigrate = [];
-            try {
-              const saved = localStorage.getItem(STORAGE_KEY_TASKS);
-              if (saved) localToMigrate = JSON.parse(saved);
-            } catch (e) {}
-
-            const tasksToSeed = (localToMigrate && localToMigrate.length > 0)
-              ? localToMigrate
-              : INITIAL_TASKS;
-
-            for (const item of tasksToSeed) {
-              await taskService.createTask(item, user.id).catch(() => {});
-            }
-
-            const { tasks: freshCloudTasks } = await taskService.fetchUserTasks(user.id);
-            setTasks(freshCloudTasks && freshCloudTasks.length > 0 ? freshCloudTasks : getSeededSampleTasks());
-          } else {
-            setTasks(cloudTasks);
-          }
-          setCloudSyncStatus('synced');
+        if (activeRes.error || trashRes.error) {
+          const errMsg = activeRes.error?.message || trashRes.error?.message || 'Cloud sync failed';
+          console.error('[TaskContext] Cloud fetch error:', errMsg);
+          setCloudSyncStatus('error');
+          showToast(`Could not load tasks from Supabase: ${errMsg}`, 'warning');
+          setIsLoadingTasks(false);
+          return;
         }
 
-        // Fetch notifications
-        const { notifications: userNotifs } = await taskService.fetchNotifications(user.id);
-        if (isMounted && userNotifs) {
-          setNotifications(userNotifs);
+        setTasks(activeRes.tasks || []);
+        setTrashedTasks(trashRes.tasks || []);
+
+        if (eventsRes.error) {
+          console.warn('[TaskContext] Could not fetch task events:', eventsRes.error.message);
+          setHistory([]);
+        } else {
+          setHistory(dedupeEventsList(eventsRes.events || []));
         }
+
+        if (notifsRes.notifications) {
+          setNotifications(notifsRes.notifications);
+        }
+
+        setCloudSyncStatus('synced');
+        hasLoadedRef.current = true;
       } catch (err) {
         console.error('[TaskContext] Exception in loadTasksData:', err);
-        let fallback = [];
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY_TASKS);
-          if (saved) fallback = JSON.parse(saved);
-        } catch (e) {}
         if (isMounted) {
-          setTasks(fallback && fallback.length > 0 ? fallback : getSeededSampleTasks());
-          setCloudSyncStatus('local');
+          setCloudSyncStatus('error');
+          showToast(`Cloud sync error: ${err.message || 'Network unavailable'}`, 'warning');
         }
       } finally {
-        if (isMounted) setIsLoadingTasks(false);
+        if (isMounted) {
+          setIsLoadingTasks(false);
+        }
       }
     };
 
@@ -223,44 +340,48 @@ export const TaskProvider = ({ children }) => {
     return () => {
       isMounted = false;
     };
-  }, [user?.id, user?.isGuest]);
+  }, [user?.id, user?.isGuest, showToast]);
 
   /**
-   * 2. Synchronize Hash Map and Max Heap whenever tasks state changes.
-   * Maintains strict DSA invariants:
-   *  - Hash Map contains all tasks for O(1) lookup.
-   *  - Max Heap contains only pending/in-progress tasks ordered by priority score.
+   * 2. Synchronize Hash Map and Max Heap whenever ACTIVE tasks state changes.
+   * Soft-deleted tasks in `trashedTasks` are strictly excluded from active DSA structures.
    */
   useEffect(() => {
     taskManagerRef.current.setTasks(tasks);
   }, [tasks]);
 
-  // Sync to local backup storage safely
+  /**
+   * 3. Persist Guest Mode state cleanly (including empty arrays when all tasks are deleted).
+   */
   useEffect(() => {
-    if (tasks.length > 0) {
-      try {
-        localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
-      } catch (e) {
-        console.error('Failed to backup tasks locally', e);
-      }
+    if (!hasLoadedRef.current || !user?.isGuest) return;
+    try {
+      localStorage.setItem(GUEST_KEY_TASKS, JSON.stringify(tasks));
+    } catch (e) {
+      console.error('Failed to persist guest tasks', e);
     }
-  }, [tasks]);
+  }, [tasks, user?.isGuest]);
 
   useEffect(() => {
+    if (!hasLoadedRef.current || !user?.isGuest) return;
     try {
-      localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history));
+      localStorage.setItem(GUEST_KEY_TRASH, JSON.stringify(trashedTasks));
     } catch (e) {
-      console.error('Failed to save history', e);
+      console.error('Failed to persist guest trash', e);
     }
-  }, [history]);
+  }, [trashedTasks, user?.isGuest]);
+
+  useEffect(() => {
+    if (!hasLoadedRef.current || !user?.isGuest) return;
+    try {
+      localStorage.setItem(GUEST_KEY_HISTORY, JSON.stringify(history));
+    } catch (e) {
+      console.error('Failed to persist guest history', e);
+    }
+  }, [history, user?.isGuest]);
 
   /**
-   * Add a new task:
-   * 1. Validates title.
-   * 2. Checks in-memory duplicates across active tasks.
-   * 3. Calculates priority score with (0.5*U + 0.3*I + 0.2*E).
-   * 4. Persists to Supabase if authenticated; smoothly falls back to local storage.
-   * 5. Updates React state, Hash Map, and Max Heap.
+   * Add a new task + log CREATED activity event.
    */
   const addTask = async (newTaskData) => {
     const trimmedTitle = newTaskData.title ? newTaskData.title.trim() : '';
@@ -270,342 +391,835 @@ export const TaskProvider = ({ children }) => {
       return { success: false, error: 'Task title is mandatory.' };
     }
 
-    // Duplicate check: Prevent active tasks with exact same title
-    const duplicate = tasks.find(
-      (t) => t.status !== 'Completed' && t.title.trim().toLowerCase() === trimmedTitle.toLowerCase()
-    );
-
-    if (duplicate) {
-      showToast(`A pending task with title "${trimmedTitle}" already exists!`, 'warning');
-      return {
-        success: false,
-        error: 'A pending task with this title already exists. Please choose a distinct title.',
-      };
+    if (!user?.id) {
+      showToast('Sign in or start Demo mode to save tasks.', 'warning');
+      return { success: false, error: 'User session is required.' };
     }
 
-    const rawNewTask = {
-      ...newTaskData,
-      id: `task-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
-      title: trimmedTitle,
-      status: newTaskData.status || 'Pending',
-      createdAt: new Date().toISOString(),
-      postponedCount: 0,
-      duration: parseFloat(newTaskData.duration) || 1.0,
-    };
+    return withOpLock(`create:${trimmedTitle.toLowerCase()}`, async () => {
+      const duplicate = tasks.find(
+        (t) => t.status !== 'Completed' && t.title.trim().toLowerCase() === trimmedTitle.toLowerCase()
+      );
 
-    // Calculate priority score using DSA formula
-    const priorityData = calculatePriorityScore(rawNewTask);
-    const taskWithPriority = {
-      ...rawNewTask,
-      priority: priorityData.priorityScore,
-      priorityData,
-    };
-
-    let fullEnrichedTask = taskWithPriority;
-
-    // Persist to Supabase if real user session exists
-    if (user?.id && !user.isGuest) {
-      const { task: createdCloudTask, error } = await taskService.createTask(taskWithPriority, user.id);
-      if (!error && createdCloudTask) {
-        fullEnrichedTask = {
-          ...createdCloudTask,
-          priorityData,
+      if (duplicate) {
+        showToast(`A pending task with title "${trimmedTitle}" already exists!`, 'warning');
+        return {
+          success: false,
+          error: 'A pending task with this title already exists. Please choose a distinct title.',
         };
-      } else {
-        console.warn('[TaskContext] Cloud insert failed, saving locally:', error?.message);
       }
-    }
 
-    // Synchronize in-memory React state and DSA structures
-    setTasks((prev) => [fullEnrichedTask, ...prev]);
-    const reaction = getReaction('created');
-    showToast(`${reaction} "${fullEnrichedTask.title}" added to Priority Queue!`, 'success');
-    return { success: true, task: fullEnrichedTask };
-  };
+      const rawNewTask = {
+        ...newTaskData,
+        title: trimmedTitle,
+        status: newTaskData.status || 'Pending',
+        createdAt: new Date().toISOString(),
+        postponedCount: 0,
+        deletedAt: null,
+        duration: parseFloat(newTaskData.duration) || 1.0,
+      };
 
-  /**
-   * Edit/Update an existing task:
-   * Recalculates priority score and updates both cloud and local storage.
-   */
-  const updateTask = async (id, updatedFields) => {
-    const existingTask = tasks.find((t) => t.id === id);
-    if (!existingTask) return { success: false, error: 'Task not found' };
-
-    const merged = { ...existingTask, ...updatedFields };
-
-    if (updatedFields.title) merged.title = updatedFields.title.trim();
-    if (updatedFields.duration !== undefined) {
-      merged.duration = parseFloat(updatedFields.duration) || 1.0;
-    }
-
-    // Recalculate priority score
-    const priorityData = calculatePriorityScore(merged);
-    const fullUpdatedTask = {
-      ...merged,
-      priority: priorityData.priorityScore,
-      priorityData,
-    };
-
-    // Update in Supabase if real user session
-    if (user?.id && !user.isGuest) {
-      await taskService.updateTask(id, { ...updatedFields, priority: priorityData.priorityScore }, user.id)
-        .catch((e) => console.warn('[TaskContext] Cloud update error:', e.message));
-    }
-
-    setTasks((prev) => prev.map((t) => (t.id === id ? fullUpdatedTask : t)));
-
-    // Record completed event in local history if marked complete
-    if (updatedFields.status === 'Completed' && existingTask.status !== 'Completed') {
-      setHistory((h) => [
-        {
-          id: `hist-${Date.now()}`,
-          taskId: existingTask.id,
-          title: existingTask.title,
-          category: existingTask.category,
-          action: 'Completed',
-          timestamp: new Date().toISOString(),
-          importance: existingTask.importance,
-          notes: existingTask.notes || 'Marked as completed.',
-          taskSnapshot: { ...existingTask },
-        },
-        ...h,
-      ]);
-    }
-
-    showToast('Task updated successfully!', 'info');
-    return { success: true, task: fullUpdatedTask };
-  };
-
-  /**
-   * Delete a task from state, Max Heap, and cloud.
-   */
-  const deleteTask = async (id) => {
-    const taskToDelete = tasks.find((t) => t.id === id);
-    if (!taskToDelete) return;
-
-    if (user?.id && !user.isGuest) {
-      await taskService.deleteTask(id, user.id).catch((e) => console.warn('Cloud delete error:', e.message));
-    }
-
-    // Remove from in-memory state
-    setTasks((prev) => prev.filter((t) => t.id !== id));
-
-    // Archive in history
-    setHistory((prev) => [
-      {
-        id: `hist-${Date.now()}`,
-        taskId: taskToDelete.id,
-        title: taskToDelete.title,
-        category: taskToDelete.category,
-        action: 'Deleted',
-        timestamp: new Date().toISOString(),
-        importance: taskToDelete.importance,
-        notes: taskToDelete.description || 'Deleted by user',
-        taskSnapshot: { ...taskToDelete },
-      },
-      ...prev,
-    ]);
-
-    showToast(`${getReaction('deleted')} "${taskToDelete.title}" archived.`, 'info');
-  };
-
-  /**
-   * Toggle task status between Completed and Pending.
-   */
-  const toggleTaskStatus = async (id) => {
-    const target = tasks.find((t) => t.id === id);
-    if (!target) return;
-
-    if (target.status === 'Completed') {
-      const priorityData = calculatePriorityScore({ ...target, status: 'Pending' });
-      const reopened = {
-        ...target,
-        status: 'Pending',
-        completedAt: null,
+      const priorityData = calculatePriorityScore(rawNewTask);
+      const taskWithPriority = {
+        ...rawNewTask,
         priority: priorityData.priorityScore,
         priorityData,
       };
 
-      if (user?.id && !user.isGuest) {
-        await taskService.reopenTask(id, user.id, priorityData.priorityScore)
-          .catch((e) => console.warn('Cloud reopen error:', e.message));
+      // Authenticated Supabase flow: fail safely if cloud insert fails
+      if (!user.isGuest) {
+        const { task: createdCloudTask, event, error } = await taskService.createTask(
+          taskWithPriority,
+          user.id
+        );
+
+        if (error || !createdCloudTask) {
+          const msg = error?.message || 'Database insert failed.';
+          setCloudSyncStatus('error');
+          showToast(`Failed to create task in cloud: ${msg}`, 'warning');
+          return { success: false, error: msg };
+        }
+
+        const fullEnrichedTask = {
+          ...createdCloudTask,
+          notes: newTaskData.notes || '',
+          priorityData,
+        };
+
+        const activityEvent =
+          event ||
+          createActivityEvent({
+            taskId: fullEnrichedTask.id,
+            userId: user.id,
+            eventType: 'CREATED',
+            task: fullEnrichedTask,
+            extraMetadata: {
+              priority: fullEnrichedTask.priority,
+              notes: newTaskData.notes || null,
+            },
+          });
+
+        setTasks((prev) => [fullEnrichedTask, ...prev]);
+        setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+        setCloudSyncStatus('synced');
+        refreshCloudNotifications(user.id);
+
+        const reaction = getReaction('created');
+        showToast(`${reaction} "${fullEnrichedTask.title}" added to Priority Queue!`, 'success');
+        return { success: true, task: fullEnrichedTask };
       }
 
-      setTasks((prev) => prev.map((t) => (t.id === id ? reopened : t)));
-      showToast(`Reopened "${target.title}" (Re-entered Max Heap Queue)`, 'info');
-    } else {
+      // Guest Mode flow
+      const guestTask = {
+        ...taskWithPriority,
+        id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        user_id: user.id,
+      };
+
+      const guestEvent = createActivityEvent({
+        taskId: guestTask.id,
+        userId: user.id,
+        eventType: 'CREATED',
+        task: guestTask,
+        extraMetadata: {
+          priority: guestTask.priority,
+          notes: newTaskData.notes || null,
+        },
+      });
+
+      setTasks((prev) => [guestTask, ...prev]);
+      setHistory((prev) => prependUniqueEvent(prev, guestEvent));
+      pushGuestNotification(
+        'Task Created',
+        `Task "${guestTask.title}" scheduled with Priority Score ${guestTask.priority}.`
+      );
+
+      const reaction = getReaction('created');
+      showToast(`${reaction} "${guestTask.title}" added to Priority Queue!`, 'success');
+      return { success: true, task: guestTask };
+    });
+  };
+
+  /**
+   * Edit/Update an existing task + log UPDATED (or COMPLETED/REOPENED) event.
+   */
+  const updateTask = async (id, updatedFields) => {
+    const existingTask = tasks.find((t) => t.id === id);
+    if (!existingTask || !user?.id) return { success: false, error: 'Task not found' };
+
+    return withOpLock(`update:${id}`, async () => {
+      const merged = { ...existingTask, ...updatedFields };
+
+      if (updatedFields.title !== undefined) merged.title = updatedFields.title.trim();
+      if (updatedFields.duration !== undefined) {
+        merged.duration = parseFloat(updatedFields.duration) || 1.0;
+      }
+
+      const statusJustCompleted =
+        updatedFields.status === 'Completed' && existingTask.status !== 'Completed';
+      const statusJustReopened =
+        updatedFields.status !== undefined &&
+        updatedFields.status !== 'Completed' &&
+        existingTask.status === 'Completed';
+
+      if (statusJustCompleted) {
+        merged.completedAt = updatedFields.completedAt || new Date().toISOString();
+      } else if (statusJustReopened) {
+        merged.completedAt = null;
+      }
+
+      const trackedKeys = [
+        'title',
+        'description',
+        'category',
+        'deadline',
+        'importance',
+        'duration',
+        'status',
+        'notes',
+      ];
+      const changedFields = trackedKeys.filter((k) => {
+        if (updatedFields[k] === undefined) return false;
+        return String(updatedFields[k] ?? '') !== String(existingTask[k] ?? '');
+      });
+
+      const priorityData = calculatePriorityScore(merged);
+      const fullUpdatedTask = {
+        ...merged,
+        priority: priorityData.priorityScore,
+        priorityData,
+      };
+
+      const eventType = statusJustCompleted
+        ? 'COMPLETED'
+        : statusJustReopened
+        ? 'REOPENED'
+        : 'UPDATED';
+
+      const eventMetadata = {
+        changedFields,
+        previousStatus: existingTask.status,
+        newStatus: fullUpdatedTask.status,
+        notes: updatedFields.notes ?? existingTask.notes ?? null,
+      };
+
+      if (!user.isGuest) {
+        const fieldsForDb = {
+          ...updatedFields,
+          priority: priorityData.priorityScore,
+          ...(statusJustCompleted ? { completedAt: merged.completedAt } : {}),
+          ...(statusJustReopened ? { completedAt: null } : {}),
+        };
+
+        const { task: updatedCloudTask, event, error } = await taskService.updateTask(
+          id,
+          fieldsForDb,
+          user.id,
+          { eventType, eventMetadata }
+        );
+
+        if (error || !updatedCloudTask) {
+          const msg = error?.message || 'Database update failed.';
+          setCloudSyncStatus('error');
+          showToast(`Failed to update task: ${msg}`, 'warning');
+          return { success: false, error: msg };
+        }
+
+        const syncedTask = {
+          ...updatedCloudTask,
+          notes: merged.notes || '',
+          priorityData,
+        };
+
+        const activityEvent =
+          event ||
+          createActivityEvent({
+            taskId: id,
+            userId: user.id,
+            eventType,
+            task: syncedTask,
+            extraMetadata: eventMetadata,
+          });
+
+        setTasks((prev) => prev.map((t) => (t.id === id ? syncedTask : t)));
+        setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+        setCloudSyncStatus('synced');
+        showToast('Task updated in cloud!', 'info');
+        return { success: true, task: syncedTask };
+      }
+
+      const activityEvent = createActivityEvent({
+        taskId: id,
+        userId: user.id,
+        eventType,
+        task: fullUpdatedTask,
+        extraMetadata: eventMetadata,
+      });
+
+      setTasks((prev) => prev.map((t) => (t.id === id ? fullUpdatedTask : t)));
+      setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+      showToast('Task updated successfully!', 'info');
+      return { success: true, task: fullUpdatedTask };
+    });
+  };
+
+  /**
+   * Soft-delete a task (moves to Trash, removes from active list/heap, logs DELETED).
+   */
+  const deleteTask = async (id) => {
+    const taskToDelete = tasks.find((t) => t.id === id);
+    if (!taskToDelete || !user?.id) return { success: false };
+
+    return withOpLock(`delete:${id}`, async () => {
+      if (!user.isGuest) {
+        const { task: trashedCloudTask, event, error } = await taskService.softDeleteTask(
+          id,
+          user.id,
+          taskToDelete
+        );
+
+        if (error || !trashedCloudTask) {
+          const msg = error?.message || 'Database soft-delete failed.';
+          setCloudSyncStatus('error');
+          showToast(`Could not move task to Trash: ${msg}`, 'warning');
+          return { success: false, error: msg };
+        }
+
+        const trashedItem = {
+          ...taskToDelete,
+          ...trashedCloudTask,
+        };
+
+        const activityEvent =
+          event ||
+          createActivityEvent({
+            taskId: trashedItem.id,
+            userId: user.id,
+            eventType: 'DELETED',
+            task: trashedItem,
+            extraMetadata: {
+              deletedAt: trashedItem.deletedAt,
+              snapshot: trashedItem,
+              notes: taskToDelete.notes || taskToDelete.description || 'Moved to Trash.',
+            },
+          });
+
+        setTasks((prev) => prev.filter((t) => t.id !== id));
+        setTrashedTasks((prev) => [trashedItem, ...prev.filter((t) => t.id !== id)]);
+        setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+        setCloudSyncStatus('synced');
+
+        showToast(`${getReaction('deleted')} "${taskToDelete.title}" moved to Trash.`, 'info');
+        return { success: true };
+      }
+
+      const deletedAt = new Date().toISOString();
+      const trashedItem = {
+        ...taskToDelete,
+        deletedAt,
+      };
+
+      const activityEvent = createActivityEvent({
+        taskId: trashedItem.id,
+        userId: user.id,
+        eventType: 'DELETED',
+        task: trashedItem,
+        extraMetadata: {
+          deletedAt,
+          snapshot: trashedItem,
+          notes: taskToDelete.notes || taskToDelete.description || 'Moved to Trash.',
+        },
+      });
+
+      setTasks((prev) => prev.filter((t) => t.id !== id));
+      setTrashedTasks((prev) => [trashedItem, ...prev.filter((t) => t.id !== id)]);
+      setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+
+      showToast(`${getReaction('deleted')} "${taskToDelete.title}" moved to Trash.`, 'info');
+      return { success: true };
+    });
+  };
+
+  /**
+   * Toggle task status between Completed and Pending + log COMPLETED or REOPENED.
+   */
+  const toggleTaskStatus = async (id) => {
+    const target = tasks.find((t) => t.id === id);
+    if (!target || !user?.id) return { success: false };
+
+    return withOpLock(`toggle:${id}`, async () => {
+      if (target.status === 'Completed') {
+        const priorityData = calculatePriorityScore({ ...target, status: 'Pending' });
+
+        if (!user.isGuest) {
+          const { task: reopenedCloud, event, error } = await taskService.reopenTask(
+            id,
+            user.id,
+            priorityData.priorityScore,
+            { notes: 'Reopened to active queue.' }
+          );
+
+          if (error || !reopenedCloud) {
+            const msg = error?.message || 'Database error.';
+            setCloudSyncStatus('error');
+            showToast(`Failed to reopen task: ${msg}`, 'warning');
+            return { success: false, error: msg };
+          }
+
+          const reopened = {
+            ...target,
+            ...reopenedCloud,
+            priorityData,
+          };
+
+          const activityEvent =
+            event ||
+            createActivityEvent({
+              taskId: id,
+              userId: user.id,
+              eventType: 'REOPENED',
+              task: reopened,
+              extraMetadata: { notes: 'Reopened to active queue.' },
+            });
+
+          setTasks((prev) => prev.map((t) => (t.id === id ? reopened : t)));
+          setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+          setCloudSyncStatus('synced');
+          showToast(`Reopened "${target.title}" (Re-entered Max Heap Queue)`, 'info');
+          return { success: true };
+        }
+
+        const reopened = {
+          ...target,
+          status: 'Pending',
+          completedAt: null,
+          priority: priorityData.priorityScore,
+          priorityData,
+        };
+
+        const activityEvent = createActivityEvent({
+          taskId: id,
+          userId: user.id,
+          eventType: 'REOPENED',
+          task: reopened,
+          extraMetadata: { notes: 'Reopened to active queue.' },
+        });
+
+        setTasks((prev) => prev.map((t) => (t.id === id ? reopened : t)));
+        setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+        showToast(`Reopened "${target.title}" (Re-entered Max Heap Queue)`, 'info');
+        return { success: true };
+      }
+
+      // Mark Completed
+      const completedAt = new Date().toISOString();
+
+      if (!user.isGuest) {
+        const { task: completedCloud, event, error } = await taskService.completeTask(
+          id,
+          user.id,
+          target.title,
+          { notes: target.notes || 'Marked as completed.' }
+        );
+
+        if (error || !completedCloud) {
+          const msg = error?.message || 'Database error.';
+          setCloudSyncStatus('error');
+          showToast(`Failed to complete task: ${msg}`, 'warning');
+          return { success: false, error: msg };
+        }
+
+        const completed = {
+          ...target,
+          ...completedCloud,
+        };
+
+        const activityEvent =
+          event ||
+          createActivityEvent({
+            taskId: id,
+            userId: user.id,
+            eventType: 'COMPLETED',
+            task: completed,
+            extraMetadata: { completedAt, notes: target.notes || 'Marked as completed.' },
+          });
+
+        setTasks((prev) => prev.map((t) => (t.id === id ? completed : t)));
+        setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+        setCloudSyncStatus('synced');
+        refreshCloudNotifications(user.id);
+
+        const reaction = getReaction('completed');
+        showToast(`${reaction} Completed "${target.title}"! 🎉`, 'celebrate');
+        return { success: true };
+      }
+
       const completed = {
         ...target,
         status: 'Completed',
-        completedAt: new Date().toISOString(),
+        completedAt,
       };
 
-      if (user?.id && !user.isGuest) {
-        await taskService.completeTask(id, user.id, target.title)
-          .catch((e) => console.warn('Cloud complete error:', e.message));
-      }
+      const activityEvent = createActivityEvent({
+        taskId: id,
+        userId: user.id,
+        eventType: 'COMPLETED',
+        task: completed,
+        extraMetadata: { completedAt, notes: target.notes || 'Marked as completed.' },
+      });
 
       setTasks((prev) => prev.map((t) => (t.id === id ? completed : t)));
-
-      setHistory((prev) => [
-        {
-          id: `hist-${Date.now()}`,
-          taskId: target.id,
-          title: target.title,
-          category: target.category,
-          action: 'Completed',
-          timestamp: new Date().toISOString(),
-          importance: target.importance,
-          notes: target.notes || 'Marked as completed.',
-          taskSnapshot: { ...target },
-        },
-        ...prev,
-      ]);
+      setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+      pushGuestNotification(
+        'Task Completed 🎉',
+        `Great focus! "${target.title}" marked as completed.`
+      );
 
       const reaction = getReaction('completed');
       showToast(`${reaction} Completed "${target.title}"! 🎉`, 'celebrate');
-    }
+      return { success: true };
+    });
   };
 
   /**
-   * Postpone task:
-   * 1. Updates deadline and increments postponement count.
-   * 2. Recalculates priority score using Max Heap.
-   * 3. Persists to storage and logs history.
+   * Postpone task + update priority + log POSTPONED event with original/new deadlines and reason.
    */
   const postponeTask = async (id, newDeadline, reason = 'Rescheduled') => {
     const task = tasks.find((t) => t.id === id);
-    if (!task) return;
+    if (!task || !user?.id) return { success: false };
 
-    const oldDeadline = task.deadline;
-    const postponedCount = (task.postponedCount || 0) + 1;
+    return withOpLock(`postpone:${id}`, async () => {
+      const oldDeadline = task.deadline;
+      const postponedCount = (task.postponedCount || 0) + 1;
 
-    const updatedTaskPreview = {
-      ...task,
-      deadline: newDeadline,
-      status: 'Pending',
-      postponedCount,
-      notes: reason ? `${task.notes ? task.notes + ' | ' : ''}Postponed: ${reason}` : task.notes,
-    };
-    const priorityData = calculatePriorityScore(updatedTaskPreview);
-    const postponedTask = {
-      ...updatedTaskPreview,
-      priority: priorityData.priorityScore,
-      priorityData,
-    };
-
-    if (user?.id && !user.isGuest) {
-      await taskService.postponeTask({
-        taskId: id,
-        newDeadline,
+      const updatedTaskPreview = {
+        ...task,
+        deadline: newDeadline,
+        status: 'Pending',
         postponedCount,
+        notes: reason ? `${task.notes ? task.notes + ' | ' : ''}Postponed: ${reason}` : task.notes,
+      };
+      const priorityData = calculatePriorityScore(updatedTaskPreview);
+
+      if (!user.isGuest) {
+        const { task: persistedCloud, event, error } = await taskService.postponeTask({
+          taskId: id,
+          newDeadline,
+          postponedCount,
+          userId: user.id,
+          taskTitle: task.title,
+          newPriority: priorityData.priorityScore,
+          originalDeadline: oldDeadline,
+          reason,
+        });
+
+        if (error || !persistedCloud) {
+          const msg = error?.message || 'Database error.';
+          setCloudSyncStatus('error');
+          showToast(`Failed to postpone task: ${msg}`, 'warning');
+          return { success: false, error: msg };
+        }
+
+        const postponedTask = {
+          ...persistedCloud,
+          notes: updatedTaskPreview.notes,
+          priorityData,
+        };
+
+        const activityEvent =
+          event ||
+          createActivityEvent({
+            taskId: id,
+            userId: user.id,
+            eventType: 'POSTPONED',
+            task: postponedTask,
+            extraMetadata: {
+              originalDeadline: oldDeadline,
+              newDeadline,
+              reason,
+              postponedCount,
+            },
+          });
+
+        setTasks((prev) => prev.map((t) => (t.id === id ? postponedTask : t)));
+        setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+        setCloudSyncStatus('synced');
+        refreshCloudNotifications(user.id);
+
+        const reaction = getReaction('postponed');
+        showToast(`${reaction} Postponed with delay tax. Priority recalculated.`, 'warning');
+        setPostponeModalTask(null);
+        return { success: true };
+      }
+
+      const postponedTask = {
+        ...updatedTaskPreview,
+        priority: priorityData.priorityScore,
+        priorityData,
+      };
+
+      const activityEvent = createActivityEvent({
+        taskId: id,
         userId: user.id,
-        taskTitle: task.title,
-        newPriority: priorityData.priorityScore,
-      }).catch((e) => console.warn('Cloud postpone error:', e.message));
-    }
+        eventType: 'POSTPONED',
+        task: postponedTask,
+        extraMetadata: {
+          originalDeadline: oldDeadline,
+          newDeadline,
+          reason,
+          postponedCount,
+        },
+      });
 
-    setTasks((prev) => prev.map((t) => (t.id === id ? postponedTask : t)));
+      setTasks((prev) => prev.map((t) => (t.id === id ? postponedTask : t)));
+      setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+      pushGuestNotification(
+        'Task Postponed ⏳',
+        `"${task.title}" postponed (${reason}). Priority recalculated.`
+      );
 
-    setHistory((prev) => [
-      {
-        id: `hist-${Date.now()}`,
-        taskId: task.id,
-        title: task.title,
-        category: task.category,
-        action: 'Postponed',
-        originalDeadline: oldDeadline,
-        newDeadline: newDeadline,
-        reason: reason,
-        timestamp: new Date().toISOString(),
-        importance: task.importance,
-        taskSnapshot: { ...task },
-      },
-      ...prev,
-    ]);
-
-    const reaction = getReaction('postponed');
-    showToast(`${reaction} Postponed with delay tax. Priority recalculated.`, 'warning');
-    setPostponeModalTask(null);
+      const reaction = getReaction('postponed');
+      showToast(`${reaction} Postponed with delay tax. Priority recalculated.`, 'warning');
+      setPostponeModalTask(null);
+      return { success: true };
+    });
   };
 
   /**
-   * Restore a completed, postponed, or deleted task from history.
+   * Restore a soft-deleted task from Trash (or reopen a Completed task, or recreate from snapshot if purged).
+   * Preserves original task ID/ownership for Trash restores and logs a RESTORED activity event.
    */
-  const restoreTask = async (historyItem) => {
-    const existing = tasks.find((t) => t.id === historyItem.taskId);
-    if (existing) {
-      await toggleTaskStatus(existing.id);
-      showToast(`Restored "${existing.title}" to pending tasks.`, 'info');
-    } else {
-      const snapshot = historyItem.taskSnapshot;
-      const restored = snapshot
-        ? {
-            title: snapshot.title,
-            description: snapshot.description || historyItem.notes || 'Restored from history archive.',
-            category: snapshot.category || 'Other',
-            deadline: snapshot.deadline || new Date(Date.now() + 86400000).toISOString().slice(0, 16),
-            importance: snapshot.importance || 'Medium',
-            duration: snapshot.duration || 1.5,
+  const restoreTask = async (targetItem) => {
+    if (!targetItem || !user?.id) return { success: false };
+
+    const targetTaskId = targetItem.taskId || targetItem.id;
+    const trashedMatch = trashedTasks.find((t) => t.id === targetTaskId);
+    const activeMatch = tasks.find((t) => t.id === targetTaskId);
+
+    // 1. Soft-deleted task still in Trash -> restore exact task back to active list
+    if (trashedMatch) {
+      return withOpLock(`restore:${trashedMatch.id}`, async () => {
+        const priorityData = calculatePriorityScore({ ...trashedMatch, deletedAt: null });
+
+        if (!user.isGuest) {
+          const { task: restoredCloud, event, error } = await taskService.restoreTaskFromTrash(
+            trashedMatch.id,
+            user.id,
+            priorityData.priorityScore
+          );
+
+          if (error || !restoredCloud) {
+            const msg = error?.message || 'Could not restore task from Trash.';
+            setCloudSyncStatus('error');
+            showToast(`Restore failed: ${msg}`, 'warning');
+            return { success: false, error: msg };
           }
-        : {
-            title: historyItem.title,
-            description: historyItem.notes || 'Restored from history archive.',
-            category: historyItem.category || 'Other',
-            deadline: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
-            importance: historyItem.importance || 'Medium',
-            duration: 1.5,
+
+          const restoredTask = {
+            ...trashedMatch,
+            ...restoredCloud,
+            deletedAt: null,
+            priorityData,
           };
 
-      await addTask(restored);
-      showToast(`Restored "${historyItem.title}" to active tasks.`, 'info');
+          const activityEvent =
+            event ||
+            createActivityEvent({
+              taskId: restoredTask.id,
+              userId: user.id,
+              eventType: 'RESTORED',
+              task: restoredTask,
+              extraMetadata: {
+                restoredFrom: 'trash',
+                notes: 'Restored from Trash to active schedule.',
+              },
+            });
+
+          setTrashedTasks((prev) => prev.filter((t) => t.id !== trashedMatch.id));
+          setTasks((prev) => [restoredTask, ...prev.filter((t) => t.id !== restoredTask.id)]);
+          setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+          setCloudSyncStatus('synced');
+          refreshCloudNotifications(user.id);
+
+          showToast(`Restored "${restoredTask.title}" from Trash! ♻️`, 'success');
+          return { success: true, task: restoredTask };
+        }
+
+        const restoredTask = {
+          ...trashedMatch,
+          deletedAt: null,
+          priority: priorityData.priorityScore,
+          priorityData,
+        };
+
+        const activityEvent = createActivityEvent({
+          taskId: restoredTask.id,
+          userId: user.id,
+          eventType: 'RESTORED',
+          task: restoredTask,
+          extraMetadata: {
+            restoredFrom: 'trash',
+            notes: 'Restored from Trash to active schedule.',
+          },
+        });
+
+        setTrashedTasks((prev) => prev.filter((t) => t.id !== trashedMatch.id));
+        setTasks((prev) => [restoredTask, ...prev.filter((t) => t.id !== restoredTask.id)]);
+        setHistory((prev) => prependUniqueEvent(prev, activityEvent));
+        pushGuestNotification(
+          'Task Restored ♻️',
+          `"${restoredTask.title}" was restored from Trash.`
+        );
+
+        showToast(`Restored "${restoredTask.title}" from Trash! ♻️`, 'success');
+        return { success: true, task: restoredTask };
+      });
     }
+
+    // 2. Task is already active in `tasks`
+    if (activeMatch) {
+      if (targetItem.action === 'Completed' && activeMatch.status === 'Completed') {
+        return toggleTaskStatus(activeMatch.id);
+      }
+      showToast(`"${activeMatch.title}" is already in your active schedule.`, 'info');
+      return { success: false };
+    }
+
+    // 3. Task was permanently purged from Trash -> recreate from snapshot and log RESTORED
+    const snapshot = targetItem.taskSnapshot;
+    if (!snapshot) {
+      showToast('Original task snapshot is no longer available.', 'warning');
+      return { success: false };
+    }
+
+    return withOpLock(`recreate:${targetItem.id}`, async () => {
+      const candidateTitle = snapshot.title || targetItem.title || 'Restored Task';
+      const duplicateTitle = tasks.some(
+        (t) => t.status !== 'Completed' && t.title.trim().toLowerCase() === candidateTitle.trim().toLowerCase()
+      );
+      const finalTitle = duplicateTitle ? `${candidateTitle} (Restored)` : candidateTitle;
+
+      const rawRestored = {
+        title: finalTitle,
+        description: snapshot.description || targetItem.notes || 'Restored from archive snapshot.',
+        category: snapshot.category || targetItem.category || 'Other',
+        deadline: snapshot.deadline || new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+        importance: snapshot.importance || targetItem.importance || 'Medium',
+        duration: snapshot.duration || 1.5,
+        status: 'Pending',
+        postponedCount: snapshot.postponedCount || 0,
+        deletedAt: null,
+        createdAt: new Date().toISOString(),
+      };
+
+      const priorityData = calculatePriorityScore(rawRestored);
+      const enriched = {
+        ...rawRestored,
+        priority: priorityData.priorityScore,
+        priorityData,
+      };
+
+      if (!user.isGuest) {
+        const res = await taskService.createTask(enriched, user.id, {
+          eventType: 'RESTORED',
+          eventMetadata: {
+            restoredFrom: 'snapshot',
+            notes: 'Recreated from deleted history snapshot.',
+          },
+        });
+        if (res.error || !res.task) {
+          setCloudSyncStatus('error');
+          showToast(`Failed to restore snapshot: ${res.error?.message || 'Database error'}`, 'warning');
+          return { success: false };
+        }
+        const restoredCloud = { ...res.task, priorityData };
+        const restoreEvent =
+          res.event ||
+          createActivityEvent({
+            taskId: restoredCloud.id,
+            userId: user.id,
+            eventType: 'RESTORED',
+            task: restoredCloud,
+            extraMetadata: {
+              restoredFrom: 'snapshot',
+              notes: 'Recreated from deleted history snapshot.',
+            },
+          });
+        setTasks((prev) => [restoredCloud, ...prev]);
+        setHistory((prev) => prependUniqueEvent(prev, restoreEvent));
+        setCloudSyncStatus('synced');
+        refreshCloudNotifications(user.id);
+        showToast(`Restored "${restoredCloud.title}" from archive snapshot! ♻️`, 'success');
+        return { success: true, task: restoredCloud };
+      }
+
+      const guestRestored = {
+        ...enriched,
+        id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        user_id: user.id,
+      };
+      const restoreEvent = createActivityEvent({
+        taskId: guestRestored.id,
+        userId: user.id,
+        eventType: 'RESTORED',
+        task: guestRestored,
+        extraMetadata: {
+          restoredFrom: 'snapshot',
+          notes: 'Recreated from deleted history snapshot.',
+        },
+      });
+      setTasks((prev) => [guestRestored, ...prev]);
+      setHistory((prev) => prependUniqueEvent(prev, restoreEvent));
+      showToast(`Restored "${guestRestored.title}" from archive snapshot! ♻️`, 'success');
+      return { success: true, task: guestRestored };
+    });
   };
 
   /**
-   * Reset sample college tasks.
+   * Permanently delete a task from Trash (retains historical task_events audit records).
+   */
+  const permanentDeleteTask = async (taskId) => {
+    const target = trashedTasks.find((t) => t.id === taskId);
+    if (!target || !user?.id) return { success: false };
+
+    return withOpLock(`purge:${taskId}`, async () => {
+      if (!user.isGuest) {
+        const { success, error } = await taskService.permanentDeleteTask(taskId, user.id);
+        if (!success || error) {
+          setCloudSyncStatus('error');
+          showToast(`Could not permanently delete task: ${error?.message || 'Database error'}`, 'warning');
+          return { success: false, error: error?.message };
+        }
+        setCloudSyncStatus('synced');
+      }
+
+      setTrashedTasks((prev) => prev.filter((t) => t.id !== taskId));
+      showToast(`"${target.title}" permanently removed from Trash. Activity log preserved.`, 'info');
+      return { success: true };
+    });
+  };
+
+  /**
+   * Reset sample college tasks (user-triggered action in Sidebar).
    */
   const resetToSampleData = async () => {
+    if (!user?.id) return;
     setIsLoadingTasks(true);
     const seeded = getSeededSampleTasks();
 
-    if (user?.id && !user.isGuest) {
+    if (!user.isGuest) {
       try {
         for (const t of tasks) {
-          await taskService.deleteTask(t.id, user.id);
+          await taskService.softDeleteTask(t.id, user.id, t);
         }
         for (const sample of seeded) {
           await taskService.createTask(sample, user.id);
         }
+        const [activeRes, trashRes, eventsRes] = await Promise.all([
+          taskService.fetchUserTasks(user.id),
+          taskService.fetchTrashedTasks(user.id),
+          taskService.fetchTaskEvents(user.id),
+        ]);
+        if (!activeRes.error) setTasks(activeRes.tasks);
+        if (!trashRes.error) setTrashedTasks(trashRes.tasks);
+        if (!eventsRes.error) setHistory(dedupeEventsList(eventsRes.events));
+        setCloudSyncStatus('synced');
+        showToast('Sample tasks seeded into your Supabase account!', 'info');
       } catch (e) {
         console.warn('Cloud reset warning:', e);
+        setCloudSyncStatus('error');
+        showToast('Failed to seed sample tasks to cloud.', 'warning');
+      } finally {
+        setIsLoadingTasks(false);
       }
+      return;
     }
 
     setTasks(seeded);
-    try {
-      localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(seeded));
-    } catch (e) {}
+    setTrashedTasks([]);
+    localStorage.setItem(GUEST_KEY_SEEDED, 'true');
     showToast('Reset to college sample tasks successfully!', 'info');
     setIsLoadingTasks(false);
   };
 
   /**
-   * Manually trigger migration of LocalStorage data to Supabase.
+   * Manually trigger one-time migration of Guest LocalStorage tasks to authenticated Supabase account.
    */
   const migrateLocalData = async () => {
     if (!user?.id || user.isGuest) {
-      showToast('Sign in with a Supabase account to migrate tasks to the cloud.', 'info');
+      showToast('Sign in with a Supabase account to migrate local tasks to the cloud.', 'info');
       return;
     }
 
     let localTasks = [];
     try {
-      const saved = localStorage.getItem(STORAGE_KEY_TASKS);
-      if (saved) localTasks = JSON.parse(saved);
+      const guestSaved = localStorage.getItem(GUEST_KEY_TASKS);
+      const legacySaved = localStorage.getItem(LEGACY_KEY_TASKS);
+      const raw = guestSaved || legacySaved;
+      if (raw) localTasks = JSON.parse(raw);
     } catch (e) {}
 
-    if (!localTasks || localTasks.length === 0) {
+    if (!Array.isArray(localTasks) || localTasks.length === 0) {
       showToast('No local tasks found to migrate.', 'info');
       return;
     }
@@ -614,44 +1228,46 @@ export const TaskProvider = ({ children }) => {
     const result = await taskService.migrateLocalTasks(localTasks, user.id);
 
     if (result.error) {
+      setCloudSyncStatus('error');
       showToast(`Migration error: ${result.error.message}`, 'warning');
+    } else if (result.alreadyMigrated) {
+      showToast('Local tasks were already migrated for this account.', 'info');
     } else {
+      const [activeRes, eventsRes] = await Promise.all([
+        taskService.fetchUserTasks(user.id),
+        taskService.fetchTaskEvents(user.id),
+      ]);
+      if (!activeRes.error) setTasks(activeRes.tasks);
+      if (!eventsRes.error) setHistory(dedupeEventsList(eventsRes.events));
+      setCloudSyncStatus('synced');
       showToast(`Successfully migrated ${result.migratedCount} tasks to Supabase!`, 'success');
-      const { tasks: freshTasks } = await taskService.fetchUserTasks(user.id);
-      setTasks(freshTasks);
     }
     setIsLoadingTasks(false);
   };
 
-  // Constant-time Hash Map task getter
+  // Constant-time Hash Map task getter (active tasks)
   const getTaskById = (id) => {
     return taskManagerRef.current.getTask(id);
   };
 
-  // Compute stats and recommendations using the Max Heap and Analytics Engine
+  // Compute stats and recommendations using the Max Heap and Analytics Engine (active tasks ONLY)
   const stats = useMemo(() => {
     const tm = new TaskManager();
     tm.setTasks(tasks);
 
-    // Productivity metrics
     const productivityStats = calculateProductivityStats(tasks, history);
-
-    // Filter today's tasks
     const todayTasks = tasks.filter((t) => isDueToday(t.deadline));
-
-    // Extract highest-priority task directly from Max Heap root (O(1) peek)
     const topHeapTask = tm.getHighestPriorityTask();
 
     let recommendationReason = '';
     if (topHeapTask) {
       const pd = topHeapTask.priorityData || calculatePriorityScore(topHeapTask);
-      recommendationReason = pd.reason || `Extracted by Max Heap root with Priority Score ${topHeapTask.priority}.`;
+      recommendationReason =
+        pd.reason || `Extracted by Max Heap root with Priority Score ${topHeapTask.priority}.`;
     }
 
-    // Contextual Humorous message
     const humorMessage = getContextualHumorMessage(productivityStats);
 
-    // Recharts Data Sets (Real Data)
     const chartData = {
       completedVsPending: getCompletedVsPendingChartData(tasks),
       category: getCategoryChartData(tasks),
@@ -674,7 +1290,7 @@ export const TaskProvider = ({ children }) => {
   }, [tasks, history]);
 
   /**
-   * Mark a notification as read and persist to Supabase.
+   * Mark a notification as read.
    */
   const markNotificationAsRead = async (notifId) => {
     setNotifications((prev) =>
@@ -686,7 +1302,7 @@ export const TaskProvider = ({ children }) => {
   };
 
   /**
-   * Mark all unread notifications as read and persist to Supabase.
+   * Mark all unread notifications as read.
    */
   const markAllNotificationsAsRead = async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
@@ -699,6 +1315,7 @@ export const TaskProvider = ({ children }) => {
 
   const value = {
     tasks,
+    trashedTasks,
     history,
     activeTab,
     setActiveTab,
@@ -713,9 +1330,10 @@ export const TaskProvider = ({ children }) => {
     addTask,
     updateTask,
     deleteTask,
+    restoreTask,
+    permanentDeleteTask,
     toggleTaskStatus,
     postponeTask,
-    restoreTask,
     resetToSampleData,
     migrateLocalData,
     getTaskById,

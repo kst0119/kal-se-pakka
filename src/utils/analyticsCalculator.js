@@ -277,6 +277,44 @@ export function getCategoryChartData(tasks = []) {
 }
 
 /**
+ * Helper: Collects unique completion events across active completed tasks and history events,
+ * avoiding double-counting the same taskId.
+ */
+function collectUniqueCompletedEvents(tasks = [], history = []) {
+  const eventsByKey = new Map();
+
+  for (const h of history) {
+    if (h.action === 'Completed' && h.timestamp) {
+      const key = h.taskId ? `task:${h.taskId}:${String(h.timestamp).slice(0, 10)}` : `hist:${h.id}`;
+      eventsByKey.set(key, {
+        taskId: h.taskId || null,
+        timestamp: h.timestamp,
+        title: h.title,
+      });
+    }
+  }
+
+  for (const t of tasks) {
+    if (t.status === 'Completed') {
+      const ts = t.completedAt || t.createdAt || new Date().toISOString();
+      const datePrefix = String(ts).slice(0, 10);
+      const alreadyLogged = Array.from(eventsByKey.values()).some(
+        (ev) => ev.taskId && ev.taskId === t.id && String(ev.timestamp).slice(0, 10) === datePrefix
+      );
+      if (!alreadyLogged) {
+        eventsByKey.set(`task-row:${t.id}`, {
+          taskId: t.id,
+          timestamp: ts,
+          title: t.title,
+        });
+      }
+    }
+  }
+
+  return Array.from(eventsByKey.values());
+}
+
+/**
  * Recharts Data: Weekly productivity throughput (last 7 days)
  * Evaluates real tasks due and completed over the past 7 days.
  */
@@ -300,14 +338,10 @@ export function getWeeklyProductivityChartData(tasks = [], history = []) {
     });
   }
 
-  // Count completions from tasks.completedAt or history entries
-  const completedEvents = [
-    ...tasks.filter(t => t.status === 'Completed' && t.completedAt).map(t => ({ date: t.completedAt })),
-    ...history.filter(h => h.action === 'Completed' && h.timestamp).map(h => ({ date: h.timestamp })),
-  ];
+  const completedEvents = collectUniqueCompletedEvents(tasks, history);
 
   for (const ev of completedEvents) {
-    const evDateStr = String(ev.date).slice(0, 10);
+    const evDateStr = String(ev.timestamp).slice(0, 10);
     const target = buckets.find(b => b.dateStr === evDateStr);
     if (target) {
       target.completed++;
@@ -336,28 +370,13 @@ export function getWeeklyProductivityChartData(tasks = [], history = []) {
  * Recharts Data: Cumulative task completion velocity over time
  */
 export function getCompletionTrendChartData(tasks = [], history = []) {
-  const completedEvents = [
-    ...tasks
-      .filter(t => t.status === 'Completed')
-      .map(t => ({
-        timestamp: t.completedAt || t.createdAt || new Date().toISOString(),
-        title: t.title,
-      })),
-    ...history
-      .filter(h => h.action === 'Completed')
-      .map(h => ({
-        timestamp: h.timestamp,
-        title: h.title,
-      })),
-  ];
+  const completedEvents = collectUniqueCompletedEvents(tasks, history);
 
   if (completedEvents.length === 0) return [];
 
   // Sort chronologically
   completedEvents.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
 
-  // Remove duplicate taskId if logged twice
-  const seenDates = new Set();
   const trend = [];
   let cumulative = 0;
 
