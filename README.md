@@ -1,199 +1,162 @@
-# KAL SE PAKKA – Smart Procrastination & Task Management System
+# KAL SE PAKKA — Smart Procrastination & Task Management System
 
-> **A College Mini-Project in Data Structures & Algorithms (DSA)**  
-> An intelligent productivity dashboard designed to help college students combat academic procrastination through algorithmic task scheduling, priority scoring, and accountability tracking.
-
----
-
-## 📌 1. Project Overview
-
-**"KAL SE PAKKA"** (*"Definitely Tomorrow"*) is a common mindset among students that leads to delayed submissions, cramming before exams, and lost academic momentum. 
-
-This project aims to transform that mindset into actionable daily progress. Unlike conventional to-do list applications that treat all tasks as static linear lists, **KAL SE PAKKA** is designed to leverage core **Data Structures and Algorithms (DSA)** to dynamically calculate task priority, recommend the optimal next task to tackle, and maintain an audit log of postponement patterns.
+> **Stop romanticizing tomorrow. Start getting things done today.**  
+> A student productivity and task-prioritization web application built with **React 18**, **Vite**, **Tailwind CSS**, **Recharts**, **Supabase**, and a **custom Binary Max Heap + Hash Map engine**.
 
 ---
 
-## ⚠️ 2. Problem Statement
+## 1. Project Overview
 
-College students frequently handle overlapping deadlines across coursework, programming labs, mid-term examinations, mini-projects, and personal goals. Existing task managers suffer from key limitations:
+**"Kal Se Pakka"** (*"Definitely Tomorrow"*) captures the classic student habit of pushing assignments and exam prep to tomorrow until deadlines collide at 2 AM. Standard to-do lists treat every task as a flat checklist—causing choice fatigue when multiple deadlines overlap and letting users reschedule endlessly without seeing the cost.
 
-1. **Static Prioritization:** Standard applications rely solely on user-selected tags or simple due dates without factoring in remaining time, estimated effort, or past delay habits.
-2. **Lack of Decision Guidance:** When faced with multiple urgent items, students experience decision paralysis and default to low-impact tasks or procrastination.
-3. **No Delay Accountability:** Postponing a deadline is often frictionless, leading to repeated rescheduling without measuring the cumulative academic impact.
-
----
-
-## 🎯 3. Project Objectives
-
-- **Algorithmic Prioritization:** Dynamically compute task weights using urgency, academic weightage, and estimated duration.
-- **Next-Best-Action Engine:** Surface the single most critical task for the user to work on right now, eliminating choice fatigue.
-- **Postponement Audit:** Log every rescheduled deadline alongside student-provided reasons to track and analyze procrastination triggers.
-- **Modern & Responsive User Experience:** Deliver an intuitive, distraction-free SaaS dashboard optimized for desktop and mobile viewports.
-- **Direct Practical Application of DSA:** Demonstrate how foundational computer science data structures (Priority Queues/Heaps, Hash Maps, Arrays) solve practical scheduling bottlenecks.
+**KAL SE PAKKA** helps **college students and self-directed learners**:
+- **Decide what to work on next** using a weighted priority score instead of guessing.
+- **Own their schedule slips** by logging postponement reasons and tracking a live Procrastination Index.
+- **Keep a complete lifecycle audit** across active tasks, soft-deleted Trash, and a 7-event Activity History.
+- **Switch seamlessly between Instant Demo (Guest) mode and private Supabase cloud sync**.
 
 ---
 
-## ⚙️ 4. Planned Features
+## 2. Implemented Features
 
-| Feature Module | Description |
-| :--- | :--- |
-| **Dashboard** | Overview of active tasks, today's schedule, key metrics (Total, Pending, Completed, Overdue), and the Smart Next Recommended Task. |
-| **Smart Task Recommendation** | Algorithmic highlight section explaining *why* a particular task is prioritized (e.g., imminent penalty vs. high-impact revision). |
-| **Task Management ("My Tasks")** | Dual-view interface (Cards & Table) with multi-criteria search, category filters, priority filters, and sorting controls. |
-| **Add Task Form** | Form supporting task metadata: title, description, category, deadline (date & time), priority, and estimated completion hours. |
-| **Procrastination Accountability** | Interactive postponement modal that captures reschedule duration and underlying reasons, logging entries into history. |
-| **Productivity Analytics (Placeholder)** | Visual analytics displaying completion velocity, category workloads, and study habit trends. |
-| **Task History Archive** | Comprehensive audit trail of completed tasks and logged postponements with the ability to restore/reopen tasks. |
-
----
-
-## 🧠 5. DSA Concepts to be Implemented
-
-This project focuses on applying core Data Structures and Algorithms to real-world task scheduling:
-
-### 1. Custom Max-Heap / Priority Queue
-- **Purpose:** Power the **Smart Next Task Recommendation Engine**.
-- **Operation:** Tasks are evaluated with a composite priority function:
-  $$\text{Priority Score} = f(\text{Deadline Urgency}, \text{Importance Weight}, \text{Estimated Duration}, \text{Delay Penalty})$$
-- **Complexity:**
-  - `insert(task)`: $\mathcal{O}(\log N)$
-  - `extractMax()`: $\mathcal{O}(\log N)$
-  - `peekMax()`: $\mathcal{O}(1)$
-- **Relevance:** Ensures the application always extracts the most critical pending task in logarithmic time, even as task volume grows.
-
-### 2. Hash Map (Hash Table / Key-Value Map)
-- **Purpose:** Constant-time task lookup, state mutation, and category aggregation.
-- **Operation:**
-  - Maps unique task identifiers (`taskId`) directly to task objects.
-  - Used for category frequency indexing and status indexing.
-- **Complexity:**
-  - Lookup (`get`): Average $\mathcal{O}(1)$
-  - Insertion / Update: Average $\mathcal{O}(1)$
-  - Deletion: Average $\mathcal{O}(1)$
-- **Relevance:** Enables immediate status toggles and lookups without scanning the entire task dataset.
-
-### 3. Arrays (Sequential Lists)
-- **Purpose:** Linear storage for tabular renders, chronologically sorted task streams, and history audit logging.
-- **Operation:**
-  - Dynamic array structures utilized for sorting algorithms (e.g., merge sort / quicksort variants for multi-attribute sorting by date, priority, or duration).
-- **Complexity:**
-  - Index-based access: $\mathcal{O}(1)$
-  - Iteration & filtering: $\mathcal{O}(N)$
+- **Public Landing Page & Auth Flow:** Playful editorial landing page with scroll-triggered reveals, optional technical breakdown accordion, Login / Signup / Forgot Password via Supabase Auth, plus **1-click Instant Demo (Guest)** access.
+- **Smart Next-Task Recommendation:** Surfaces the single highest-priority active task using a custom Binary Max Heap and explains why it ranked first (`0.5 × Urgency + 0.3 × Importance + 0.2 × Effort`).
+- **Task Management & Validation:** Create, edit, search, filter (Pending, In Progress, Completed, Overdue, Postponed, category, importance), sort, and toggle between Card Grid and Table views with active duplicate-title prevention and local timezone `datetime-local` handling.
+- **Guilt-Aware Postponement Workflow:** Reschedule with quick presets (`Tomorrow Night`, `+3 Hours`, `+3 Days`, `Custom`), record a reason, increment `postponedCount`, and recalculate priority immediately.
+- **Soft Delete, Trash & 7-Event Activity History:** Deleting a task moves it to **Trash** (restorable or permanently purgeable while keeping history). Every `Created`, `Updated`, `Completed`, `Postponed`, `Deleted`, `Restored`, and `Reopened` action is logged with timestamps and metadata.
+- **Dashboard & Recharts Analytics:** Time-aware greeting, animated KPI summary cards, Productivity Radar completion ring, deduplicated Weekly Productivity & Cumulative Completion Trend charts, Status Breakdown donut, Workload by Category bar chart, and bounded `0–100` Procrastination Score with contextual Gen-Z toast reactions.
+- **Notification Centre, Dual Themes & Accessibility:** Notification bell backed by `public.notifications` (with unread badge and mark-read actions), persistent Warm Cream Light / Charcoal Dark themes (pre-paint script prevents flash), keyboard-accessible modals, and `prefers-reduced-motion` support.
+- **Dual Persistence Modes:** Authenticated users sync to Supabase (`public.tasks`, `public.task_events`, `public.notifications`) with Row-Level Security; Guest Demo persists tasks, Trash, and history in isolated `ksp_guest_*` `localStorage` keys.
 
 ---
 
-## 🛠️ 6. Technology Stack
+## 3. Screenshots & Demo
 
-| Technology | Role |
-| :--- | :--- |
-| **React (v18+)** | Component-driven frontend architecture and state management |
-| **Vite** | Modern, fast development server and build tool |
-| **JavaScript (ES6+)** | Core language for UI components and custom DSA classes |
-| **Tailwind CSS** | Utility-first CSS framework for custom dark-theme SaaS design |
-| **Lucide React** | Consistent, modern icon set |
-| **Recharts (v3+)** | Interactive SVG charting library for productivity & delay telemetry |
-| **Supabase Client (`@supabase/supabase-js`)** | Persistent authentication & cloud backend service |
-| **Browser LocalStorage** | Client-side persistence for tasks and history logs across sessions |
+> **Live Demo & Screenshots Status:** No deployed demo URL or screenshot image files are currently bundled in this repository.
+
+To add visual previews before submitting to recruiters:
+1. Run `npm run dev` and capture screenshots at desktop (`1280px`+) and mobile (`375px`) widths for the **Landing Page**, **Dashboard**, **My Tasks**, **Productivity Analytics**, and **History & Trash** views.
+2. Save them in a folder such as `docs/screenshots/` (or upload directly into GitHub Issues/README editor) and embed them here with relative Markdown links, e.g.:
+   ```markdown
+   ![Dashboard Preview](docs/screenshots/dashboard.png)
+   ```
 
 ---
 
-## 📊 7. Current Development Status
+## 4. Tech Stack
 
-> **Current Phase:** Parts 1, 2, 3 & 4 Completed (UI, DSA Engine, CRUD, and Real-time Recharts Analytics)  
-> **Next Phase:** Part 5 (Greedy Interval Scheduling & Advanced Enhancements)
+Verified directly from [`package.json`](package.json):
 
-### Progress Checklist
-
-- [x] **Project Setup & Scaffolding:** React + Vite + Tailwind CSS configured.
-- [x] **Modern Dark UI Design:** Charcoal/Navy background with purple and blue accents, custom scrollbars, and glassmorphism cards.
-- [x] **Responsive Layout:** Desktop sidebar navigation and mobile overlay drawer.
-- [x] **Dashboard View:** Stat cards, today's task overview, recommended task card, and productivity gauge.
-- [x] **My Tasks View:** Grid and Table view toggles, real-time keyword search, category filters, and sorting.
-- [x] **Add Task View:** Form with validation, duration steppers, quick deadline presets, and error states.
-- [x] **Postponement Workflow:** Functional modal to record delay reasons and update deadlines.
-- [x] **Task History View:** Completed task archive, postponement log, and deleted task audit trail.
-- [x] **Data Persistence:** Context API with `localStorage` synchronization.
-- [x] **Custom Max Heap (`MaxHeap.js`):** Binary heap with `insert`, `extractMax`, `peek`, `heapifyUp`, `heapifyDown`, `updatePriority`, and `remove` with $O(\log N)$ performance.
-- [x] **Priority Calculation (`priorityCalculator.js`):** Mathematical formula $(0.5 \times \text{Urgency}) + (0.3 \times \text{Importance}) + (0.2 \times \text{Effort})$ with 0–100 normalization.
-- [x] **Hash Map Synchronization (`TaskManager.js`):** JavaScript `Map` holding all tasks with $O(1)$ lookups, synchronized with the active Max Heap.
-- [x] **Full Task CRUD Operations (Part 3):** Add, Edit (via EditTaskModal), Delete, Mark Completed, and Postpone with complete state synchronization.
-- [x] **Comprehensive Validation & Duplicate Prevention (Part 3):** Mandatory titles, valid datetime deadlines, bounded effort hours, and active duplicate prevention.
-- [x] **Multi-criteria Search & Filtering (Part 3):** Keyword title search, category pills, importance selector, and status filters (Pending, Completed, Overdue, Postponed).
-- [x] **Productivity Statistics & Procrastination Score (Part 4):** Real metrics (Totals, Pending, Completed, Overdue, Postponed, % Complete, and 0–100 Bounded Procrastination Score).
-- [x] **Interactive Recharts Visualization (Part 4):** Completed vs Pending Pie, Tasks by Category Bar, 7-Day Weekly Throughput Bar, and Cumulative Completion Trend Area charts with empty states.
-- [x] **Contextual Humorous Messages (Part 4):** Intelligent, condition-based student humor messages reflecting actual application states.
-- [x] **Automated DSA & Analytics Test Suite (`testDSA.js`):** 91/91 automated test cases passed (`node src/dsa/testDSA.js`).
-- [ ] **Greedy Interval Scheduling:** Time-slot allocation for study blocks *(Part 5)*.
+| Package / Tool | Version | Role |
+| :--- | :--- | :--- |
+| **React & React DOM** | `^18.3.1` | UI component model, Context state, lazy route splitting (`React.lazy`) |
+| **Vite** | `^6.0.3` | Dev server and Rollup production bundler with manual vendor chunking |
+| **Tailwind CSS** | `^3.4.16` | Utility styling, dark/light `class` theming, custom cream/charcoal/coral/lime palette |
+| **Supabase (`@supabase/supabase-js`)** | `^2.118.0` | Email/password authentication, persistent sessions, Postgres + RLS sync |
+| **Recharts** | `^3.10.1` | Interactive responsive Pie, Bar, and Area analytics charts |
+| **Lucide React** | `^0.469.0` | Crisp UI iconography |
+| **JavaScript (ES2022 Modules)** | ES Modules | Custom DSA classes, services, and calculation utilities |
 
 ---
 
-## 💻 8. Installation & Run Instructions
+## 5. DSA & Technical Highlights
 
-Follow these steps to run the application locally on your computer:
+- **Custom Binary Max Heap (`src/dsa/MaxHeap.js`):** Array-backed binary heap paired with an `idToIndexMap` (`Map`) for $O(1)$ node lookup:
+  - `peek()` in $O(1)$ powers the **Next Recommended Task** spotlight.
+  - `insert()`, `extractMax()`, `updatePriority(id, ...)`, and `remove(id)` run in $O(\log N)$ without scanning the heap linearly.
+  - Tie-breaks equal priority scores by earliest `deadline`, then insertion order.
+- **Map + Heap Coordinator (`src/dsa/TaskManager.js`):** Keeps all active-list tasks in `taskMap` (`Map`) for $O(1)$ ID access while keeping **only non-completed active tasks** inside `maxHeap`. Completed and soft-deleted (Trash) tasks are automatically excluded from recommendations.
+- **Priority & Procrastination Math (`src/dsa/priorityCalculator.js`, `src/utils/analyticsCalculator.js`):** Normalized `0–100` priority scoring (`0.5 × Urgency + 0.3 × Importance + 0.2 × Effort`) and a bounded `0–100` Procrastination Score accounting for active overdue tasks, postponement frequency, inertia, and completion relief.
+
+For complexity tables and detailed formulas, see [`docs/DSA.md`](docs/DSA.md).
+
+---
+
+## 6. Architecture
+
+```text
+src/
+├── App.jsx             # Provider tree, auth gate, lazy view routing & Suspense fallbacks
+├── main.jsx            # ReactDOM entry point
+├── index.css           # Base theme tokens, underline links & reduced-motion utilities
+├── constants/          # Initial sample tasks & filter constants
+├── context/            # ThemeContext, AuthContext & TaskContext (exports useTheme, useAuth, useTask)
+├── components/
+│   ├── auth/           # Login, Signup, Forgot Password & Guest Demo view
+│   ├── common/         # Button, Card, Badge, Modal, FormControls, Toast, AnimatedNumber, NotificationDropdown
+│   ├── dashboard/      # DashboardView, StatCard, NextRecommendedTask, TodayOverview, ProductivityIndicator
+│   ├── history/        # TaskHistoryView (7-event Activity Log & Trash restore/purge)
+│   ├── landing/        # LandingPage with scroll reveals & optional technical accordion
+│   ├── layout/         # Header & responsive Sidebar
+│   ├── productivity/   # ProductivityView (Recharts analytics & Procrastination Score)
+│   └── tasks/          # AddTaskView, MyTasksView, TaskCard, TaskTable
+├── dsa/                # MaxHeap, TaskManager, priorityCalculator & DSA test suite
+├── lib/                # Singleton Supabase browser/Node client
+├── services/           # authService, taskService & Supabase verification scripts
+└── utils/              # analyticsCalculator, dateUtils & reactions
+```
+
+*(Custom hooks `useTheme`, `useAuth`, and `useTask` are co-located in `src/context/`.)*  
+For full data-flow details, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## 7. Installation & Setup
 
 ### Prerequisites
-- [Node.js](https://nodejs.org/) (v18.0.0 or higher recommended)
-- `npm` (comes bundled with Node.js)
+- **Node.js** v18+ and **npm**
 
 ### Steps
 
-1. **Clone or Navigate to the Project Directory:**
+1. **Clone the repository and install dependencies:**
    ```bash
-   cd KalSePakka
-   ```
-
-2. **Install Dependencies:**
-   ```bash
+   git clone https://github.com/kst0119/kal-se-pakka.git
+   cd kal-se-pakka
    npm install
    ```
 
-3. **Start the Development Server:**
+2. **Configure environment variables (optional for Guest Demo, required for Supabase Cloud Sync):**
+   Copy [`.env.example`](.env.example) to `.env` and fill in your Supabase project credentials from **Supabase Dashboard → Project Settings → API**:
+   ```bash
+   cp .env.example .env
+   ```
+   Environment variables used by `src/lib/supabase.js`:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+
+   > **Security:** Never place a Supabase `service_role` key in `.env` or frontend code, and never commit `.env`.
+
+3. **Start the development server:**
    ```bash
    npm run dev
    ```
+   Opens at `http://localhost:3000`. Click **Try Instant Demo** to use the app immediately without creating an account.
 
-4. **Access the Application:**
-   Open your browser and navigate to:
-   ```
-   http://localhost:3000
-   ```
-
-5. **Build for Production (Optional):**
+4. **Build for production:**
    ```bash
    npm run build
    ```
-   The compiled production assets will be generated in the `dist/` directory.
-
-6. **Preview Production Build (Optional):**
-   ```bash
-   npm run preview
-   ```
-
-7. **Verify Supabase Connection:**
-   ```bash
-   node src/services/testConnection.js
-   ```
+   Outputs optimized, code-split assets into `dist/`.
 
 ---
 
-## 🔮 9. Future Enhancements
+## 8. Testing
 
-- **Greedy Interval Scheduling Algorithm:** Implement greedy activity selection to fit maximum high-priority tasks into a student's daily available free hours.
-- **Procrastination Index Scoring:** An adaptive algorithm that increases task urgency weight the more times a student clicks "Postpone".
-- **Pomodoro Focus Timer:** Integrated focus countdown with task completion tracking.
-- **Import / Export Data:** Support backup and restore via JSON or CSV files.
-- **LMS Calendar Integration:** Future sync capabilities with Google Classroom or university Moodle feeds via iCal.
+| Suite | Command | Latest Observed Result |
+| :--- | :--- | :--- |
+| **Production Build** | `npm run build` | **Passed** (`0` errors) |
+| **Persistence & Phase 3 Suite** | `node --env-file=.env src/services/testTaskPersistence.js` | **37 / 37 Passed** |
+| **Supabase Auth Suite** | `node --env-file=.env src/services/testAuthService.js` | **11 / 11 Passed** |
+| **DSA & Analytics Suite** | `node src/dsa/testDSA.js` | **89 / 91 Passed** *(2 known date-dependent failures)* |
 
----
+> **Honest Test Note:** Two assertions in `src/dsa/testDSA.js` compare hardcoded **November 2026** deadlines; when run on `2026-12-18`, those dates are already overdue (`75 -> 75` and `55 -> 55`). No headless browser automation or Lighthouse audits are configured in this repository; UI responsiveness and browser console checks should be verified manually.
 
-## 🎓 Academic Submission Details
-
-- **Project Title:** KAL SE PAKKA – Smart Procrastination & Task Management System
-- **Subject:** Data Structures & Algorithms (DSA) Mini-Project
-- **Department:** Department of Computer Science & Engineering
-- **Current Version:** `1.0.0 (UI Foundation & Setup)`
+See [`docs/TESTING.md`](docs/TESTING.md) for full details and diagnostic scripts.
 
 ---
 
-*Built with passion to overcome procrastination, one task at a time.*
+## 9. Supporting Documentation
 
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Folder responsibilities, providers, chunk splitting & dual persistence flow
+- [`docs/DSA.md`](docs/DSA.md) — Max Heap complexities, priority formula & Procrastination Score logic
+- [`docs/TESTING.md`](docs/TESTING.md) — Test commands, verified results & known limitations
