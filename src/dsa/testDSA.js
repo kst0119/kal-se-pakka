@@ -28,6 +28,28 @@ import {
   getCompletionTrendChartData,
 } from '../utils/analyticsCalculator.js';
 
+// Deterministic fixed reference clock (UTC) so test fixtures never depend on system date/time or timezone.
+const RealDate = globalThis.Date;
+const FIXED_REFERENCE_ISO = '2026-11-01T20:00:00.000Z';
+const FIXED_REFERENCE_MS = RealDate.parse(FIXED_REFERENCE_ISO);
+const hoursFromRef = (hours) => new RealDate(FIXED_REFERENCE_MS + hours * 60 * 60 * 1000).toISOString();
+
+class DeterministicDate extends RealDate {
+  constructor(...args) {
+    if (args.length === 0) {
+      super(FIXED_REFERENCE_MS);
+    } else {
+      super(...args);
+    }
+  }
+
+  static now() {
+    return FIXED_REFERENCE_MS;
+  }
+}
+
+globalThis.Date = DeterministicDate;
+
 let passedTests = 0;
 let totalTests = 0;
 
@@ -173,7 +195,7 @@ assert(verifyMaxHeapProperty(removeHeap), 'Max Heap property preserved after roo
 console.log('\n7. Testing Priority Calculation Utility:');
 // Formula: (0.5 * Urgency) + (0.3 * Importance) + (0.2 * Effort)
 const testTask = {
-  deadline: '2026-11-01T21:00', // Close deadline (e.g. within an hour)
+  deadline: hoursFromRef(1), // Close deadline (1 hour from fixed reference)
   importance: 'High',          // 100
   duration: 4.0,               // 85
 };
@@ -188,7 +210,7 @@ assert(result.priorityScore >= 90 && result.priorityScore <= 100, `Priority scor
 
 // Test overdue task
 const overdueTask = {
-  deadline: '2026-10-30T10:00', // Past deadline
+  deadline: hoursFromRef(-48), // Past deadline relative to fixed reference
   importance: 'Medium',         // 60
   duration: 2.0,                // 55
 };
@@ -205,9 +227,9 @@ console.log('\n8. Testing TaskManager (Hash Map & Heap Synchronization):');
 const manager = new TaskManager();
 
 const initialBatch = [
-  { id: 'task-a', title: 'Task A', deadline: '2026-11-02T10:00', importance: 'High', duration: 3, status: 'Pending' },
-  { id: 'task-b', title: 'Task B', deadline: '2026-11-04T10:00', importance: 'Medium', duration: 1, status: 'Pending' },
-  { id: 'task-c', title: 'Task C', deadline: '2026-11-05T10:00', importance: 'Low', duration: 2, status: 'Completed' }, // Completed!
+  { id: 'task-a', title: 'Task A', deadline: hoursFromRef(14), importance: 'High', duration: 3, status: 'Pending' },
+  { id: 'task-b', title: 'Task B', deadline: hoursFromRef(62), importance: 'Medium', duration: 1, status: 'Pending' },
+  { id: 'task-c', title: 'Task C', deadline: hoursFromRef(86), importance: 'Low', duration: 2, status: 'Completed' }, // Completed!
 ];
 
 manager.setTasks(initialBatch);
@@ -231,7 +253,7 @@ assert(manager.getPendingCount() === 2, 'Max Heap pending count restored to 2');
 
 // Step C: Postpone task-b (closer deadline) -> priority recalculation
 const oldPriority = manager.getTask('task-b').priority;
-manager.updateTask('task-b', { deadline: '2026-11-01T21:00' }); // Sooner deadline
+manager.updateTask('task-b', { deadline: hoursFromRef(1) }); // Sooner deadline (1 hour from fixed reference)
 const newPriority = manager.getTask('task-b').priority;
 assert(newPriority > oldPriority, `Priority increased with closer deadline (${oldPriority} -> ${newPriority})`);
 assert(manager.getHighestPriorityTask().id === 'task-b', 'task-b moved to top of heap after urgency increase');
@@ -254,7 +276,7 @@ const newTask = {
   id: 'task-101',
   title: 'Operating Systems Virtual Memory Lab',
   category: 'Assignment',
-  deadline: '2026-11-03T18:00',
+  deadline: hoursFromRef(46),
   importance: 'High',
   duration: 3.5,
   status: 'Pending',
@@ -284,7 +306,7 @@ assert(crudManager.getHighestPriorityTask() === null, 'Max Heap is empty when on
 assert(crudManager.verifySynchronization().synchronized === true, 'Map and Heap synchronized after Completion');
 
 // 4. Postpone Task -> Reopen & New Deadline
-crudManager.updateTask('task-101', { status: 'Pending', deadline: '2026-11-02T12:00', postponedCount: 1 });
+crudManager.updateTask('task-101', { status: 'Pending', deadline: hoursFromRef(16), postponedCount: 1 });
 assert(crudManager.maxHeap.contains('task-101') === true, 'Postponed task re-enters Max Heap');
 assert(crudManager.getHighestPriorityTask().id === 'task-101', 'Task becomes root of heap again');
 assert(crudManager.verifySynchronization().synchronized === true, 'Map and Heap synchronized after Postponement');
@@ -300,11 +322,11 @@ assert(crudManager.verifySynchronization().synchronized === true, 'Map and Heap 
 // ---------------------------------------------------------------------------
 console.log('\n10. Testing Part 3 Search and Filtering Logic:');
 const testDataset = [
-  { id: 'f1', title: 'Binary Search Tree Balancing', category: 'Assignment', importance: 'High', status: 'Pending', deadline: '2026-11-02T18:00', postponedCount: 0 },
-  { id: 'f2', title: 'Graph Dijkstra Implementation', category: 'Project', importance: 'High', status: 'In Progress', deadline: '2026-11-04T18:00', postponedCount: 1 },
-  { id: 'f3', title: 'Calculus Series Quiz Revision', category: 'Exam', importance: 'Medium', status: 'Completed', deadline: '2026-10-31T18:00', postponedCount: 0 },
-  { id: 'f4', title: 'Resume Update for Placement', category: 'Personal', importance: 'Low', status: 'Pending', deadline: '2026-11-08T18:00', postponedCount: 2 },
-  { id: 'f5', title: 'Old Theory Homework 1', category: 'Assignment', importance: 'Medium', status: 'Overdue', deadline: '2026-10-25T18:00', postponedCount: 0 },
+  { id: 'f1', title: 'Binary Search Tree Balancing', category: 'Assignment', importance: 'High', status: 'Pending', deadline: hoursFromRef(22), postponedCount: 0 },
+  { id: 'f2', title: 'Graph Dijkstra Implementation', category: 'Project', importance: 'High', status: 'In Progress', deadline: hoursFromRef(70), postponedCount: 1 },
+  { id: 'f3', title: 'Calculus Series Quiz Revision', category: 'Exam', importance: 'Medium', status: 'Completed', deadline: hoursFromRef(-26), postponedCount: 0 },
+  { id: 'f4', title: 'Resume Update for Placement', category: 'Personal', importance: 'Low', status: 'Pending', deadline: hoursFromRef(166), postponedCount: 2 },
+  { id: 'f5', title: 'Old Theory Homework 1', category: 'Assignment', importance: 'Medium', status: 'Overdue', deadline: hoursFromRef(-170), postponedCount: 0 },
 ];
 
 // Search filter
@@ -341,8 +363,8 @@ assert(emptyHumor.tone === 'neutral', 'Empty task list receives neutral humor me
 
 // Case B: All tasks completed
 const allCompletedTasks = [
-  { id: 'c1', title: 'Task 1', status: 'Completed', deadline: '2026-10-20T10:00' }, // Past deadline, but completed!
-  { id: 'c2', title: 'Task 2', status: 'Completed', deadline: '2026-10-25T10:00' },
+  { id: 'c1', title: 'Task 1', status: 'Completed', deadline: hoursFromRef(-298) }, // Past deadline, but completed!
+  { id: 'c2', title: 'Task 2', status: 'Completed', deadline: hoursFromRef(-178) },
 ];
 assert(calculateProcrastinationScore(allCompletedTasks) === 0, 'All tasks completed yields 0 procrastination score (past deadlines not penalized)');
 const completedStats = calculateProductivityStats(allCompletedTasks, []);
@@ -352,8 +374,8 @@ assert(allCompletedHumor.tone === 'celebrate', 'All completed tasks triggers cel
 
 // Case C: All active tasks overdue
 const allOverdueTasks = [
-  { id: 'o1', title: 'Overdue 1', status: 'Pending', deadline: '2026-10-25T10:00', duration: 2 },
-  { id: 'o2', title: 'Overdue 2', status: 'Pending', deadline: '2026-10-26T10:00', duration: 3 },
+  { id: 'o1', title: 'Overdue 1', status: 'Pending', deadline: hoursFromRef(-178), duration: 2 },
+  { id: 'o2', title: 'Overdue 2', status: 'Pending', deadline: hoursFromRef(-154), duration: 3 },
 ];
 const allOverdueScore = calculateProcrastinationScore(allOverdueTasks);
 assert(allOverdueScore >= 60, `All overdue tasks produces high procrastination score (got ${allOverdueScore})`);
@@ -364,28 +386,28 @@ assert(overdueHumor.tone === 'warning' || overdueHumor.tone === 'critical', 'Ove
 
 // Case D: Mixed task statuses
 const mixedTasks = [
-  { id: 'm1', title: 'Mixed 1', status: 'Completed', deadline: '2026-10-30T10:00', duration: 2 },
-  { id: 'm2', title: 'Mixed 2', status: 'Pending', deadline: '2026-11-05T10:00', duration: 2 }, // Future
-  { id: 'm3', title: 'Mixed 3', status: 'Pending', deadline: '2026-10-28T10:00', duration: 2 }, // Overdue
+  { id: 'm1', title: 'Mixed 1', status: 'Completed', deadline: hoursFromRef(-58), duration: 2 },
+  { id: 'm2', title: 'Mixed 2', status: 'Pending', deadline: hoursFromRef(86), duration: 2 }, // Future
+  { id: 'm3', title: 'Mixed 3', status: 'Pending', deadline: hoursFromRef(-106), duration: 2 }, // Overdue
 ];
 const mixedScore = calculateProcrastinationScore(mixedTasks);
 assert(mixedScore > 0 && mixedScore < 100, `Mixed tasks produces bounded intermediate score (got ${mixedScore})`);
 
 // Case E: Postponed tasks impact
 const baseTasks = [
-  { id: 'p1', title: 'Base 1', status: 'Pending', deadline: '2026-11-05T10:00', duration: 2, postponedCount: 0 },
+  { id: 'p1', title: 'Base 1', status: 'Pending', deadline: hoursFromRef(86), duration: 2, postponedCount: 0 },
 ];
 const postponedTasks = [
-  { id: 'p1', title: 'Base 1', status: 'Pending', deadline: '2026-11-05T10:00', duration: 2, postponedCount: 3 },
+  { id: 'p1', title: 'Base 1', status: 'Pending', deadline: hoursFromRef(86), duration: 2, postponedCount: 3 },
 ];
 const baseScore = calculateProcrastinationScore(baseTasks);
 const postScore = calculateProcrastinationScore(postponedTasks);
 assert(postScore > baseScore, `Postponing tasks increases procrastination score (${baseScore} -> ${postScore})`);
 
 // Case F: Changing task deadlines impact on score
-const deadlineTask = [{ id: 'd1', title: 'Deadline Test', status: 'Pending', deadline: '2026-11-10T10:00', duration: 2 }];
+const deadlineTask = [{ id: 'd1', title: 'Deadline Test', status: 'Pending', deadline: hoursFromRef(206), duration: 2 }];
 const beforeDeadlineScore = calculateProcrastinationScore(deadlineTask);
-deadlineTask[0].deadline = '2026-10-20T10:00'; // Change to past (overdue)
+deadlineTask[0].deadline = hoursFromRef(-298); // Change to past (overdue relative to fixed reference)
 const afterDeadlineScore = calculateProcrastinationScore(deadlineTask);
 assert(afterDeadlineScore > beforeDeadlineScore, `Changing deadline to past increases procrastination score (${beforeDeadlineScore} -> ${afterDeadlineScore})`);
 
@@ -403,6 +425,8 @@ if (passedTests === totalTests) {
   console.error(`  ${totalTests - passedTests} TEST(S) FAILED.`);
 }
 console.log('======================================================\n');
+
+globalThis.Date = RealDate;
 
 process.exit(passedTests === totalTests ? 0 : 1);
 
