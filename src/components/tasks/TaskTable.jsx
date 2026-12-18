@@ -1,7 +1,7 @@
 import React from 'react';
-import { Calendar, Clock, CheckCircle2, Circle, Trash2, Hourglass, Zap, Edit3 } from 'lucide-react';
+import { Calendar, CheckCircle2, Circle, Trash2, Hourglass, Zap, Edit3 } from 'lucide-react';
 import { CategoryBadge, ImportanceBadge, StatusBadge } from '../common/Badge';
-import { formatDate, getRelativeTimeDescription, isOverdue } from '../../utils/dateUtils';
+import { formatDate, isOverdue } from '../../utils/dateUtils';
 import { useTask } from '../../context/TaskContext';
 
 const TaskTable = ({ tasks }) => {

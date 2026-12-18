@@ -1,11 +1,5 @@
 import React, { useState, useMemo } from 'react';
 import {
-  Calendar,
-  Clock,
-  Tag,
-  AlertCircle,
-  FileText,
-  Sparkles,
   CheckCircle2,
   RotateCcw,
   BookOpen,
@@ -13,24 +7,23 @@ import {
   GraduationCap,
   User,
   MoreHorizontal,
-  Zap,
   Flame,
 } from 'lucide-react';
 import { useTask } from '../../context/TaskContext';
 import { calculatePriorityScore } from '../../dsa/priorityCalculator';
-import Card from '../common/Card';
+import { toLocalDateTimeInputValue, localDateTimeToISO } from '../../utils/dateUtils';
 import Button from '../common/Button';
 import { FieldError, getInputClasses } from '../common/FormControls';
 
 const AddTaskView = () => {
   const { addTask, setActiveTab, tasks } = useTask();
 
-  // Helper to format ISO datetime for input (default tomorrow at 18:00)
+  // Helper to format default deadline (tomorrow at 18:00 LOCAL time)
   const getDefaultDeadline = () => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     tomorrow.setHours(18, 0, 0, 0);
-    return tomorrow.toISOString().slice(0, 16);
+    return toLocalDateTimeInputValue(tomorrow);
   };
 
   const [formData, setFormData] = useState({
@@ -68,7 +61,7 @@ const AddTaskView = () => {
       const calc = calculatePriorityScore({
         deadline: formData.deadline,
         importance: formData.importance,
-        duration: formData.duration || 1.0,
+        duration: parseFloat(formData.duration) || 1.0,
       });
       return calc;
     } catch (e) {
@@ -127,7 +120,7 @@ const AddTaskView = () => {
       title: formData.title.trim(),
       description: formData.description.trim(),
       category: formData.category,
-      deadline: formData.deadline,
+      deadline: localDateTimeToISO(formData.deadline),
       importance: formData.importance,
       duration: parseFloat(formData.duration),
       notes: formData.notes.trim(),
@@ -141,10 +134,8 @@ const AddTaskView = () => {
       return;
     }
 
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setActiveTab('tasks');
-    }, 300);
+    setIsSubmitting(false);
+    setActiveTab('tasks');
   };
 
   const handleReset = () => {
@@ -162,7 +153,7 @@ const AddTaskView = () => {
 
   const applyQuickDeadline = (hoursAhead) => {
     const d = new Date(Date.now() + hoursAhead * 60 * 60 * 1000);
-    setFormData((prev) => ({ ...prev, deadline: d.toISOString().slice(0, 16) }));
+    setFormData((prev) => ({ ...prev, deadline: toLocalDateTimeInputValue(d) }));
   };
 
   return (
@@ -372,7 +363,7 @@ const AddTaskView = () => {
                   max="40"
                   value={formData.duration}
                   onChange={(e) => {
-                    setFormData({ ...formData, duration: parseFloat(e.target.value) || '' });
+                    setFormData({ ...formData, duration: e.target.value });
                     if (errors.duration) setErrors({ ...errors, duration: null });
                   }}
                   className={getInputClasses({

@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import { useTask } from '../../context/TaskContext';
+import { toLocalDateTimeInputValue, localDateTimeToISO } from '../../utils/dateUtils';
 import Button from './Button';
 import Modal from './Modal';
 import { FormField, getInputClasses } from './FormControls';
@@ -36,7 +37,7 @@ const EditTaskModal = () => {
         title: editModalTask.title || '',
         description: editModalTask.description || '',
         category: editModalTask.category || 'Assignment',
-        deadline: editModalTask.deadline ? editModalTask.deadline.slice(0, 16) : '',
+        deadline: editModalTask.deadline ? toLocalDateTimeInputValue(editModalTask.deadline) : '',
         importance: editModalTask.importance || 'Medium',
         duration: editModalTask.duration !== undefined ? editModalTask.duration : 2.0,
         status: editModalTask.status || 'Pending',
@@ -111,7 +112,7 @@ const EditTaskModal = () => {
       title: formData.title.trim(),
       description: formData.description.trim(),
       category: formData.category,
-      deadline: formData.deadline,
+      deadline: localDateTimeToISO(formData.deadline),
       importance: formData.importance,
       duration: parseFloat(formData.duration),
       status: formData.status,

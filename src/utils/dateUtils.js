@@ -97,3 +97,27 @@ export const getTodayFormatted = () => {
   }).format(new Date());
 };
 
+/**
+ * Formats a Date or ISO timestamp into `YYYY-MM-DDTHH:mm` in the user's LOCAL timezone
+ * for `<input type="datetime-local">` without UTC offset shifting.
+ */
+export const toLocalDateTimeInputValue = (dateInput) => {
+  if (!dateInput) return '';
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (isNaN(d.getTime())) return '';
+
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+/**
+ * Converts a local `YYYY-MM-DDTHH:mm` string from `<input type="datetime-local">`
+ * into a canonical UTC ISO timestamp string for consistent DB & DSA evaluation.
+ */
+export const localDateTimeToISO = (value) => {
+  if (!value) return '';
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return value;
+  return d.toISOString();
+};
+

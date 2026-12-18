@@ -57,7 +57,7 @@ const PostponeModal = () => {
       newDate = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     }
 
-    const isoString = newDate.toISOString().slice(0, 16);
+    const isoString = newDate.toISOString();
     await postponeTask(postponeModalTask.id, isoString, reason);
     setIsSubmitting(false);
   };

@@ -1,11 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   LayoutDashboard,
   ListTodo,
   PlusCircle,
   TrendingUp,
   History,
-  Sparkles,
   Code2,
   RotateCcw,
   LogOut,
@@ -13,7 +12,6 @@ import {
   Sun,
   Moon,
   Flame,
-  Cloud,
 } from 'lucide-react';
 import { useTask } from '../../context/TaskContext';
 import { useAuth } from '../../context/AuthContext';
@@ -74,6 +72,17 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     setActiveTab(tabId);
     if (setIsMobileOpen) setIsMobileOpen(false);
   };
+
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsMobileOpen?.(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileOpen, setIsMobileOpen]);
 
   return (
     <>
@@ -191,9 +200,10 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
               DSA v2.0
             </span>
             <button
+              type="button"
               onClick={resetToSampleData}
-              title="Reset sample college tasks in cloud"
-              className="hover:text-coral-500 flex items-center gap-1 transition-colors font-bold cursor-pointer"
+              title="Reset sample college tasks"
+              className="hover:text-coral-500 flex items-center gap-1 transition-colors font-bold cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 rounded"
             >
               <RotateCcw className="w-3 h-3" />
               Reset
@@ -230,9 +240,10 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={migrateLocalData}
               title="Import local tasks to cloud database"
-              className="hover:text-coral-500 text-[10px] text-charcoal-500 dark:text-charcoal-400 transition-colors font-bold cursor-pointer"
+              className="hover:text-coral-500 text-[10px] text-charcoal-500 dark:text-charcoal-400 transition-colors font-bold cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 rounded"
             >
               Migrate Local
             </button>
@@ -241,9 +252,11 @@ const Sidebar = ({ isMobileOpen, setIsMobileOpen }) => {
 
             {/* Quick Theme Switcher */}
             <button
+              type="button"
               onClick={toggleTheme}
               title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
-              className="p-1 rounded-lg text-charcoal-600 dark:text-cream-300 hover:text-coral-500 transition-colors cursor-pointer"
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="p-1 rounded-lg text-charcoal-600 dark:text-cream-300 hover:text-coral-500 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500"
             >
               {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
             </button>

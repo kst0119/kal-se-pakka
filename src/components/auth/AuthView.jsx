@@ -4,7 +4,6 @@ import {
   Mail,
   User,
   ArrowRight,
-  Sparkles,
   AlertCircle,
   CheckCircle2,
   ChevronLeft,
@@ -15,7 +14,6 @@ import {
   Zap,
   Eye,
   EyeOff,
-  Loader2,
   Rocket,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -158,8 +156,9 @@ const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
       <div className="w-full max-w-5xl flex items-center justify-between mb-6 z-10">
         {onBackToLanding ? (
           <button
+            type="button"
             onClick={onBackToLanding}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-charcoal-600 dark:text-cream-200 hover:text-coral-500 dark:hover:text-coral-400 transition-colors p-2 rounded-xl bg-white/70 dark:bg-charcoal-850/70 border border-cream-300 dark:border-charcoal-750 cursor-pointer shadow-sm"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-charcoal-600 dark:text-cream-200 hover:text-coral-500 dark:hover:text-coral-400 transition-colors p-2 rounded-xl bg-white/70 dark:bg-charcoal-850/70 border border-cream-300 dark:border-charcoal-750 focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer shadow-sm"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Back to Home</span>
@@ -169,10 +168,11 @@ const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
         )}
 
         <button
+          type="button"
           onClick={toggleTheme}
-          className="p-2.5 rounded-xl border border-cream-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-850 text-charcoal-700 dark:text-cream-100 hover:border-coral-500 transition-all cursor-pointer shadow-sm"
+          className="p-2.5 rounded-xl border border-cream-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-850 text-charcoal-700 dark:text-cream-100 hover:border-coral-500 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-coral-500 cursor-pointer shadow-sm"
           title={isDark ? 'Switch to Warm Cream Light Mode' : 'Switch to Dark Charcoal Mode'}
-          aria-label="Toggle theme"
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         >
           {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-charcoal-700" />}
         </button>
@@ -333,16 +333,22 @@ const AuthView = ({ initialMode = 'login', onBackToLanding }) => {
 
             {/* Error Message Alert */}
             {errorMsg && (
-              <div className="mb-4 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs flex items-start gap-2 animate-fade-in font-medium">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div
+                role="alert"
+                className="mb-4 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs flex items-start gap-2 animate-fade-in font-medium"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span className="leading-relaxed">{errorMsg}</span>
               </div>
             )}
 
             {/* Success Message Alert */}
             {successMsg && (
-              <div className="mb-4 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs flex items-start gap-2 animate-fade-in font-medium">
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <div
+                role="status"
+                className="mb-4 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs flex items-start gap-2 animate-fade-in font-medium"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span className="leading-relaxed">{successMsg}</span>
               </div>
             )}

@@ -342,13 +342,29 @@ export const TaskProvider = ({ children }) => {
     };
   }, [user?.id, user?.isGuest, showToast]);
 
+  // Clean up any pending toast timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, []);
+
   /**
-   * 2. Synchronize Hash Map and Max Heap whenever ACTIVE tasks state changes.
+   * 2. Build & synchronize single Hash Map + Max Heap instance per `tasks` change.
    * Soft-deleted tasks in `trashedTasks` are strictly excluded from active DSA structures.
    */
-  useEffect(() => {
-    taskManagerRef.current.setTasks(tasks);
+  const syncedTaskManager = useMemo(() => {
+    const tm = new TaskManager();
+    tm.setTasks(tasks);
+    return tm;
   }, [tasks]);
+
+  useEffect(() => {
+    taskManagerRef.current = syncedTaskManager;
+  }, [syncedTaskManager]);
 
   /**
    * 3. Persist Guest Mode state cleanly (including empty arrays when all tasks are deleted).
@@ -1246,18 +1262,16 @@ export const TaskProvider = ({ children }) => {
   };
 
   // Constant-time Hash Map task getter (active tasks)
-  const getTaskById = (id) => {
-    return taskManagerRef.current.getTask(id);
-  };
+  const getTaskById = useCallback(
+    (id) => syncedTaskManager.getTask(id),
+    [syncedTaskManager]
+  );
 
-  // Compute stats and recommendations using the Max Heap and Analytics Engine (active tasks ONLY)
-  const stats = useMemo(() => {
-    const tm = new TaskManager();
-    tm.setTasks(tasks);
-
-    const productivityStats = calculateProductivityStats(tasks, history);
+  // Core task stats, Heap recommendation & categorical charts (recomputed only when `tasks` change)
+  const taskCoreStats = useMemo(() => {
+    const productivityStats = calculateProductivityStats(tasks);
     const todayTasks = tasks.filter((t) => isDueToday(t.deadline));
-    const topHeapTask = tm.getHighestPriorityTask();
+    const topHeapTask = syncedTaskManager.getHighestPriorityTask();
 
     let recommendationReason = '';
     if (topHeapTask) {
@@ -1267,15 +1281,9 @@ export const TaskProvider = ({ children }) => {
     }
 
     const humorMessage = getContextualHumorMessage(productivityStats);
-
-    const chartData = {
-      completedVsPending: getCompletedVsPendingChartData(tasks),
-      category: getCategoryChartData(tasks),
-      weekly: getWeeklyProductivityChartData(tasks, history),
-      trend: getCompletionTrendChartData(tasks, history),
-    };
-
-    const syncStatus = tm.verifySynchronization();
+    const completedVsPending = getCompletedVsPendingChartData(tasks);
+    const category = getCategoryChartData(tasks);
+    const syncStatus = syncedTaskManager.verifySynchronization();
 
     return {
       ...productivityStats,
@@ -1283,69 +1291,119 @@ export const TaskProvider = ({ children }) => {
       recommendedTask: topHeapTask,
       recommendationReason,
       humorMessage,
-      chartData,
+      completedVsPending,
+      category,
       syncStatus,
-      heapPendingCount: tm.getPendingCount(),
+      heapPendingCount: syncedTaskManager.getPendingCount(),
+    };
+  }, [tasks, syncedTaskManager]);
+
+  // Weekly & cumulative completion velocity charts (recomputed when `tasks` or `history` change)
+  const timelineCharts = useMemo(() => {
+    return {
+      weekly: getWeeklyProductivityChartData(tasks, history),
+      trend: getCompletionTrendChartData(tasks, history),
     };
   }, [tasks, history]);
+
+  const stats = useMemo(() => {
+    return {
+      ...taskCoreStats,
+      chartData: {
+        completedVsPending: taskCoreStats.completedVsPending,
+        category: taskCoreStats.category,
+        weekly: timelineCharts.weekly,
+        trend: timelineCharts.trend,
+      },
+    };
+  }, [taskCoreStats, timelineCharts]);
 
   /**
    * Mark a notification as read.
    */
-  const markNotificationAsRead = async (notifId) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === notifId ? { ...n, is_read: true } : n))
-    );
-    if (user?.id && !user.isGuest) {
-      await taskService.markNotificationRead(notifId);
-    }
-  };
+  const markNotificationAsRead = useCallback(
+    async (notifId) => {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notifId ? { ...n, is_read: true } : n))
+      );
+      if (user?.id && !user.isGuest) {
+        await taskService.markNotificationRead(notifId);
+      }
+    },
+    [user?.id, user?.isGuest]
+  );
 
   /**
    * Mark all unread notifications as read.
    */
-  const markAllNotificationsAsRead = async () => {
+  const markAllNotificationsAsRead = useCallback(async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     if (user?.id && !user.isGuest) {
       await taskService.markAllNotificationsRead(user.id);
     }
-  };
+  }, [user?.id, user?.isGuest]);
 
-  const unreadNotificationCount = notifications.filter((n) => !n.is_read).length;
+  const unreadNotificationCount = useMemo(
+    () => notifications.filter((n) => !n.is_read).length,
+    [notifications]
+  );
 
-  const value = {
-    tasks,
-    trashedTasks,
-    history,
-    activeTab,
-    setActiveTab,
-    searchQuery,
-    setSearchQuery,
-    toast,
-    showToast,
-    postponeModalTask,
-    setPostponeModalTask,
-    editModalTask,
-    setEditModalTask,
-    addTask,
-    updateTask,
-    deleteTask,
-    restoreTask,
-    permanentDeleteTask,
-    toggleTaskStatus,
-    postponeTask,
-    resetToSampleData,
-    migrateLocalData,
-    getTaskById,
-    taskManager: taskManagerRef.current,
-    stats,
-    isLoadingTasks,
-    cloudSyncStatus,
-    notifications,
-    unreadNotificationCount,
-    markNotificationAsRead,
-    markAllNotificationsAsRead,
-  };
+  const value = useMemo(
+    () => ({
+      tasks,
+      trashedTasks,
+      history,
+      activeTab,
+      setActiveTab,
+      searchQuery,
+      setSearchQuery,
+      toast,
+      showToast,
+      postponeModalTask,
+      setPostponeModalTask,
+      editModalTask,
+      setEditModalTask,
+      addTask,
+      updateTask,
+      deleteTask,
+      restoreTask,
+      permanentDeleteTask,
+      toggleTaskStatus,
+      postponeTask,
+      resetToSampleData,
+      migrateLocalData,
+      getTaskById,
+      taskManager: syncedTaskManager,
+      stats,
+      isLoadingTasks,
+      cloudSyncStatus,
+      notifications,
+      unreadNotificationCount,
+      markNotificationAsRead,
+      markAllNotificationsAsRead,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      tasks,
+      trashedTasks,
+      history,
+      activeTab,
+      searchQuery,
+      toast,
+      showToast,
+      postponeModalTask,
+      editModalTask,
+      getTaskById,
+      syncedTaskManager,
+      stats,
+      isLoadingTasks,
+      cloudSyncStatus,
+      notifications,
+      unreadNotificationCount,
+      markNotificationAsRead,
+      markAllNotificationsAsRead,
+    ]
+  );
 
   return <TaskContext.Provider value={value}>{children}</TaskContext.Provider>;
 };

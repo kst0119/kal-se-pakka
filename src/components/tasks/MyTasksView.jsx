@@ -6,10 +6,7 @@ import {
   List,
   Plus,
   RotateCcw,
-  SlidersHorizontal,
   ArrowUpDown,
-  Inbox,
-  Flame,
 } from 'lucide-react';
 import { useTask } from '../../context/TaskContext';
 import { CATEGORIES } from '../../constants/initialTasks';
@@ -140,7 +137,7 @@ const MyTasksView = () => {
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
               className={getInputClasses({
-                className: 'w-auto dark:bg-charcoal-800 px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200 cursor-pointer',
+                className: 'w-full sm:w-auto dark:bg-charcoal-800 px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200 cursor-pointer',
               })}
             >
               <option value="All">All Statuses</option>
@@ -157,7 +154,7 @@ const MyTasksView = () => {
               value={selectedImportance}
               onChange={(e) => setSelectedImportance(e.target.value)}
               className={getInputClasses({
-                className: 'w-auto dark:bg-charcoal-800 px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200 cursor-pointer',
+                className: 'w-full sm:w-auto dark:bg-charcoal-800 px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200 cursor-pointer',
               })}
             >
               <option value="All">All Importance</option>
@@ -167,13 +164,13 @@ const MyTasksView = () => {
             </select>
 
             {/* Sort Dropdown */}
-            <div className="flex items-center gap-1.5 bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 hover:border-cream-400 dark:hover:border-charcoal-600 focus-within:ring-2 focus-within:ring-coral-500/40 focus-within:border-coral-500 rounded-xl px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200 transition-all duration-200">
+            <div className="w-full sm:w-auto max-w-full min-w-0 flex items-center gap-1.5 bg-cream-50 dark:bg-charcoal-800 border border-cream-300 dark:border-charcoal-700 hover:border-cream-400 dark:hover:border-charcoal-600 focus-within:ring-2 focus-within:ring-coral-500/40 focus-within:border-coral-500 rounded-xl px-3 py-2 text-xs font-bold text-charcoal-800 dark:text-cream-200 transition-all duration-200">
               <ArrowUpDown className="w-3.5 h-3.5 text-coral-500 shrink-0" />
               <select
                 aria-label="Sort tasks"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="bg-transparent focus:outline-none cursor-pointer text-charcoal-800 dark:text-cream-200"
+                className="w-full bg-transparent focus:outline-none cursor-pointer text-charcoal-800 dark:text-cream-200 truncate"
               >
                 <option value="priority-desc">⚡ Priority (Max Heap Order)</option>
                 <option value="deadline-asc">Deadline (Earliest)</option>

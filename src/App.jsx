@@ -1,19 +1,30 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { TaskProvider, useTask } from './context/TaskContext';
 import LandingPage from './components/landing/LandingPage';
-import AuthView from './components/auth/AuthView';
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
 import DashboardView from './components/dashboard/DashboardView';
-import MyTasksView from './components/tasks/MyTasksView';
-import AddTaskView from './components/tasks/AddTaskView';
-import ProductivityView from './components/productivity/ProductivityView';
-import TaskHistoryView from './components/history/TaskHistoryView';
 import PostponeModal from './components/common/PostponeModal';
 import EditTaskModal from './components/common/EditTaskModal';
 import Toast from './components/common/Toast';
+
+// Lazy-load secondary views so landing page and dashboard stay lightweight
+const AuthView = lazy(() => import('./components/auth/AuthView'));
+const MyTasksView = lazy(() => import('./components/tasks/MyTasksView'));
+const AddTaskView = lazy(() => import('./components/tasks/AddTaskView'));
+const ProductivityView = lazy(() => import('./components/productivity/ProductivityView'));
+const TaskHistoryView = lazy(() => import('./components/history/TaskHistoryView'));
+
+const ViewLoadingFallback = () => (
+  <div
+    className="rounded-3xl bg-white dark:bg-charcoal-850 border border-cream-300/80 dark:border-charcoal-750 p-8 h-64 animate-pulse"
+    role="status"
+    aria-busy="true"
+    aria-label="Loading view"
+  />
+);
 
 const MainLayout = () => {
   const { activeTab } = useTask();
@@ -49,13 +60,15 @@ const MainLayout = () => {
 
         {/* Page Content Container */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          {renderActiveView()}
+          <Suspense fallback={<ViewLoadingFallback />}>
+            {renderActiveView()}
+          </Suspense>
         </main>
 
         {/* Global Footer */}
         <footer className="border-t border-cream-300 dark:border-charcoal-800 px-6 py-4 text-center text-xs text-charcoal-500 dark:text-charcoal-400">
           <p>
-            KAL SE PAKKA – Smart Procrastination & Task Management System • College DSA Mini Project
+            KAL SE PAKKA – Smart Procrastination &amp; Task Management System • College DSA Mini Project
           </p>
         </footer>
       </div>
@@ -100,10 +113,12 @@ const AppContent = () => {
   if (!user) {
     if (authMode) {
       return (
-        <AuthView
-          initialMode={authMode}
-          onBackToLanding={() => setAuthMode(null)}
-        />
+        <Suspense fallback={<div className="min-h-screen bg-cream-100 dark:bg-charcoal-900" />}>
+          <AuthView
+            initialMode={authMode}
+            onBackToLanding={() => setAuthMode(null)}
+          />
+        </Suspense>
       );
     }
     return <LandingPage onOpenAuth={(mode) => setAuthMode(mode || 'signup')} />;
